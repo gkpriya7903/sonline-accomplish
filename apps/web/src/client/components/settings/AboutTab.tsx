@@ -1,5 +1,4 @@
 import { useTranslation } from 'react-i18next';
-import { LanguageSelector } from './LanguageSelector';
 
 interface AboutTabProps {
   appVersion: string;
@@ -9,24 +8,23 @@ export function AboutTab({ appVersion }: AboutTabProps) {
   const { t } = useTranslation('settings');
   return (
     <div className="space-y-6">
-      <LanguageSelector />
       <div className="rounded-lg border border-border bg-card p-6">
         <div className="space-y-4">
           <div>
             <div className="text-sm text-muted-foreground">{t('about.visitUs')}</div>
             <a
-              href="https://www.accomplish.ai"
+              href="https://www.sonline.us"
               target="_blank"
               rel="noopener noreferrer"
               className="text-primary hover:underline"
             >
-              www.accomplish.ai
+              www.sonline.us
             </a>
           </div>
           <div>
             <div className="text-sm text-muted-foreground">{t('about.haveQuestion')}</div>
-            <a href="mailto:support@accomplish.ai" className="text-primary hover:underline">
-              support@accomplish.ai
+            <a href="mailto:support@sonline.us" className="text-primary hover:underline">
+              support@sonline.us
             </a>
           </div>
           <div>

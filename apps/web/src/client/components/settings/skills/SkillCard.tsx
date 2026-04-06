@@ -9,7 +9,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import accomplishFavicon from '/assets/accomplish-favicon.png';
+
 
 interface SkillCardProps {
   skill: Skill;
@@ -64,15 +64,13 @@ export const SkillCard = memo(function SkillCard({
         </span>
         <button
           onClick={handleToggle}
-          className={`relative h-5 w-9 rounded-full transition-colors duration-200 ${
-            skill.isEnabled ? 'bg-primary' : 'bg-muted'
-          }`}
+          className={`relative h-5 w-9 rounded-full transition-colors duration-200 ${skill.isEnabled ? 'bg-primary' : 'bg-muted'
+            }`}
           aria-label={skill.isEnabled ? t('skills.disableSkill') : t('skills.enableSkill')}
         >
           <span
-            className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform duration-200 ${
-              skill.isEnabled ? 'translate-x-4' : 'translate-x-0'
-            }`}
+            className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform duration-200 ${skill.isEnabled ? 'translate-x-4' : 'translate-x-0'
+              }`}
           />
         </button>
       </div>
@@ -88,7 +86,7 @@ export const SkillCard = memo(function SkillCard({
           <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-0.5 text-[10px] font-medium text-secondary-foreground">
             {skill.source === 'official' && (
               <>
-                <img src={accomplishFavicon} alt="" className="h-2.5 w-2.5" />
+                <img src="/icon.png" alt="" className="h-2.5 w-2.5" />
                 {t('skills.byAccomplish')}
               </>
             )}

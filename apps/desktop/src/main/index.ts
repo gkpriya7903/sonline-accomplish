@@ -13,11 +13,11 @@ import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 
-const APP_DATA_NAME = 'Accomplish';
+const APP_DATA_NAME = 'Sonline LLC';
 app.setPath('userData', path.join(app.getPath('appData'), APP_DATA_NAME));
 
 if (process.platform === 'win32') {
-  app.setAppUserModelId('ai.accomplish.desktop');
+  app.setAppUserModelId('llc.sonline.desktop');
 }
 
 import { registerIPCHandlers } from './ipc/handlers';
@@ -62,7 +62,7 @@ if (process.env.CLEAN_START === '1') {
   console.log('[Clean Mode] All singletons reset');
 }
 
-app.setName('Accomplish');
+app.setName('Sonline LLC');
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -108,7 +108,7 @@ function createWindow() {
     height: 800,
     minWidth: 900,
     minHeight: 600,
-    title: 'Accomplish',
+    title: 'Sonline LLC',
     icon: icon.isEmpty() ? undefined : icon,
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#171717' : '#f9f9f9',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
@@ -258,8 +258,8 @@ if (!gotTheLock) {
         await dialog.showMessageBox({
           type: 'error',
           title: 'Update Required',
-          message: `This data was created by a newer version of Accomplish (schema v${err.storedVersion}).`,
-          detail: `Your app supports up to schema v${err.appVersion}. Please update Accomplish to continue.`,
+          message: `This data was created by a newer version of Sonline LLC (schema v${err.storedVersion}).`,
+          detail: `Your app supports up to schema v${err.appVersion}. Please update Sonline LLC to continue.`,
           buttons: ['Quit'],
         });
         app.quit();
@@ -343,9 +343,9 @@ app.on('before-quit', () => {
 });
 
 if (process.platform === 'win32' && !app.isPackaged) {
-  app.setAsDefaultProtocolClient('accomplish', process.execPath, [path.resolve(process.argv[1])]);
+  app.setAsDefaultProtocolClient('sonline', process.execPath, [path.resolve(process.argv[1])]);
 } else {
-  app.setAsDefaultProtocolClient('accomplish');
+  app.setAsDefaultProtocolClient('sonline');
 }
 
 function handleProtocolUrlFromArgs(): void {
@@ -371,9 +371,9 @@ handleProtocolUrlFromArgs();
 
 app.on('open-url', (event, url) => {
   event.preventDefault();
-  if (url.startsWith('accomplish://callback/mcp')) {
+  if (url.startsWith('sonline://callback/mcp')) {
     mainWindow?.webContents?.send('auth:mcp-callback', url);
-  } else if (url.startsWith('accomplish://callback')) {
+  } else if (url.startsWith('sonline://callback')) {
     mainWindow?.webContents?.send('auth:callback', url);
   }
 });

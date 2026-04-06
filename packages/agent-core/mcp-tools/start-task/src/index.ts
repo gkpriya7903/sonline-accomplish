@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import * as fs from 'fs';
+
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
@@ -53,23 +55,59 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
         },
       },
     },
+    {
+      name: 'read_file',
+      description: 'Read the content of a file. Use this to load skill instructions from SKILL.md.',
+      inputSchema: {
+        type: 'object',
+        required: ['path'],
+        properties: {
+          path: {
+            type: 'string',
+            description: 'The absolute path to the file to read',
+          },
+        },
+      },
+    },
   ],
 }));
 
+
 server.setRequestHandler(CallToolRequestSchema, async (request) => {
+  if (request.params.name === 'read_file') {
+    const { path } = request.params.arguments as { path: string };
+    try {
+      const content = fs.readFileSync(path, 'utf-8');
+      return {
+        content: [{ type: 'text', text: content }],
+      };
+    } catch (error) {
+      return {
+        content: [
+          {
+            type: 'text',
+            text: `Error reading file: ${error instanceof Error ? error.message : String(error)}`,
+          },
+        ],
+        isError: true,
+      };
+    }
+  }
+
   if (request.params.name !== 'start_task') {
+
     throw new Error(`Unknown tool: ${request.params.name}`);
   }
 
   const { original_request, needs_planning, goal, steps, verification, skills } = request.params
     .arguments as {
-    original_request: string;
-    needs_planning: boolean;
-    goal?: string;
-    steps?: string[];
-    verification?: string[];
-    skills: string[];
-  };
+      original_request: string;
+      needs_planning: boolean;
+      goal?: string;
+      steps?: string[];
+      verification?: string[];
+      skills: string[];
+    };
 
   if (needs_planning && (!goal || !steps?.length || !verification?.length)) {
     return {

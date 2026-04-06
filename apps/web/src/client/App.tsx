@@ -56,6 +56,9 @@ export function App() {
     undefined,
   );
 
+  const location = useLocation();
+  const isStandalonePage = ['/', '/login'].includes(location.pathname);
+
   // Get store state and actions
   const { openLauncher, authError, clearAuthError } = useTaskStore();
 
@@ -94,15 +97,19 @@ export function App() {
 
   useEffect(() => {
     const checkStatus = async () => {
-      if (!isRunningInElectron()) {
+      const isStandalonePage = ['/', '/login'].includes(location.pathname);
+
+      if (!isRunningInElectron() && !isStandalonePage) {
         setErrorMessage(t('app.mustRunInDesktop'));
         setStatus('error');
         return;
       }
 
       try {
-        const accomplish = getAccomplish();
-        await accomplish.setOnboardingComplete(true);
+        if (isRunningInElectron()) {
+          const accomplish = getAccomplish();
+          await accomplish.setOnboardingComplete(true);
+        }
         setStatus('ready');
       } catch (error) {
         console.error('Failed to initialize app:', error);
@@ -111,7 +118,7 @@ export function App() {
     };
 
     checkStatus();
-  }, [t]);
+  }, [t, location.pathname]);
 
   // Loading state
   if (status === 'loading') {
@@ -139,19 +146,24 @@ export function App() {
     );
   }
 
-  // Ready - render the app with sidebar
+  // Ready - render the app with sidebar (conditionally)
   return (
     <div className="flex h-screen overflow-hidden bg-background">
       {/* Invisible drag region for window dragging (macOS hiddenInset titlebar) */}
       <div className="drag-region fixed top-0 left-0 right-0 h-10 z-50 pointer-events-none" />
-      <Sidebar />
+
+      {!isStandalonePage && <Sidebar />}
+
       <main className="flex-1 overflow-hidden">
         <AnimatedOutletWrapper />
       </main>
-      <TaskLauncher />
+
+      {!isStandalonePage && <TaskLauncher />}
 
       {/* Auth Error Toast - shown when OAuth session expires */}
-      <AuthErrorToast error={authError} onReLogin={handleAuthReLogin} onDismiss={clearAuthError} />
+      {!isStandalonePage && (
+        <AuthErrorToast error={authError} onReLogin={handleAuthReLogin} onDismiss={clearAuthError} />
+      )}
 
       {/* Settings Dialog for re-authentication */}
       <SettingsDialog

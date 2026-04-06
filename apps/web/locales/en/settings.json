@@ -1,6 +1,6 @@
 {
   "title": "Settings",
-  "setupTitle": "Set up Accomplish",
+  "setupTitle": "Set up Sonline LLC",
   "model": {
     "title": "Model",
     "cloudProviders": "Cloud Providers",
@@ -244,7 +244,7 @@
   },
   "appearance": {
     "title": "Theme",
-    "description": "Choose how Accomplish looks. Select System to match your operating system setting.",
+    "description": "Choose how Sonline LLC looks. Select System to match your operating system setting.",
     "ariaLabel": "Theme preference",
     "system": "System",
     "light": "Light",
@@ -301,7 +301,7 @@
     "filterAll": "All",
     "filterActive": "Active",
     "filterInactive": "Inactive",
-    "byAccomplish": "By Accomplish",
+    "byAccomplish": "By Sonline LLC",
     "github": "GitHub",
     "builtByYou": "Built By You",
     "loading": "Loading skills...",
@@ -316,7 +316,7 @@
     "showInFolder": "Show in Folder",
     "delete": "Delete",
     "add": "Add",
-    "buildWithAccomplish": "Build with Accomplish",
+    "buildWithAccomplish": "Build with Sonline LLC",
     "buildDescription": "Create skills through conversation",
     "uploadSkill": "Upload a skill",
     "uploadDescription": "Upload a SKILL.md file",
@@ -346,7 +346,7 @@
     "exported": "Exported",
     "exportFailed": "Export Failed",
     "exportDialogTitle": "Export Application Logs",
-    "exportHeader": "Accomplish Application Logs\nExported: {{timestamp}}\nLog Directory: {{logDir}}\n\nNo logs recorded yet.\n"
+    "exportHeader": "Sonline LLC Application Logs\nExported: {{timestamp}}\nLog Directory: {{logDir}}\n\nNo logs recorded yet.\n"
   },
   "language": {
     "title": "Language",
@@ -359,13 +359,13 @@
   "about": {
     "title": "About",
     "version": "Version {{version}}",
-    "description": "Accomplish is a local computer-use AI agent for your Mac that reads your files, creates documents, and automates repetitive knowledge work—all open-source with your AI models of choice.",
+    "description": "Sonline LLC is a local computer-use AI agent for your Mac that reads your files, creates documents, and automates repetitive knowledge work—all open-source with your AI models of choice.",
     "contact": "Any questions or feedback? Click here to contact us",
     "visitUs": "Visit us",
     "haveQuestion": "Have a question?",
     "versionLabel": "Version",
     "loading": "Loading...",
-    "allRightsReserved": "Accomplish™ All rights reserved."
+    "allRightsReserved": "Sonline LLC™ All rights reserved."
   },
   "warnings": {
     "noProviderReady": "No provider ready",

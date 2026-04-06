@@ -9,14 +9,14 @@ test.describe('Home Page', () => {
 
     // Capture initial home page state
     await captureForAI(window, 'home-page-load', 'initial-load', [
-      'Title "What will you accomplish today?" is visible',
+      'Title "How can I help you today?" is visible',
       'Page layout is correct',
       'All UI elements are rendered',
     ]);
 
     // Assert title is visible and has correct text
     await expect(homePage.title).toBeVisible();
-    await expect(homePage.title).toHaveText('What will you accomplish today?');
+    await expect(homePage.title).toHaveText('How can I help you today?');
   });
 
   test('should display task input and submit button', async ({ window }) => {

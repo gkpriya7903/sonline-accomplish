@@ -142,7 +142,7 @@ export function HomePage() {
         initialTab={settingsInitialTab}
       />
 
-      <div className="h-full flex flex-col bg-accent relative overflow-hidden">
+      <div className="h-full flex flex-col bg-background relative overflow-hidden">
         <div className="flex-1 overflow-y-auto p-6 pb-0">
           <div className="w-full max-w-[720px] mx-auto flex flex-col items-center gap-3">
             <motion.h1
@@ -207,7 +207,7 @@ export function HomePage() {
                       transition={{ duration: 0.2, delay: index * 0.05 }}
                       whileTap={{ scale: 0.98 }}
                       onClick={() => handleExampleClick(example.prompt)}
-                      className="group flex flex-col justify-between rounded-[4px] border border-border hover:border-muted-foreground/40 active:border-muted-foreground/40 bg-accent pl-3 pr-4 py-3 text-left h-[164px] transition-colors"
+                      className="group flex flex-col justify-between rounded-[4px] border border-border hover:border-muted-foreground/40 active:border-muted-foreground/40 bg-card pl-3 pr-4 py-3 text-left h-[164px] transition-colors"
                     >
                       <div className="flex items-start justify-between w-full">
                         <span className="font-sans text-[14px] leading-[18px] tracking-[-0.28px] text-foreground whitespace-pre-line w-[120px]">
@@ -240,7 +240,7 @@ export function HomePage() {
           </div>
         </div>
 
-        <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-[120px] bg-gradient-to-t from-accent to-transparent" />
+        <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-[120px] bg-gradient-to-t from-background to-transparent" />
       </div>
     </>
   );

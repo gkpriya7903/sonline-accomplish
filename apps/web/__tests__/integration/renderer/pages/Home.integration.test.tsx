@@ -7,6 +7,7 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import '@testing-library/jest-dom';
 import { MemoryRouter } from 'react-router';
 import type { Task, TaskStatus } from '@accomplish_ai/agent-core';
 
@@ -40,8 +41,8 @@ const mockAccomplish = {
   hasAnyApiKey: mockHasAnyApiKey,
   getSelectedModel: vi.fn().mockResolvedValue({ provider: 'anthropic', id: 'claude-3-opus' }),
   getOllamaConfig: vi.fn().mockResolvedValue(null),
-  onTaskUpdate: mockOnTaskUpdate.mockReturnValue(() => {}),
-  onPermissionRequest: mockOnPermissionRequest.mockReturnValue(() => {}),
+  onTaskUpdate: mockOnTaskUpdate.mockReturnValue(() => { }),
+  onPermissionRequest: mockOnPermissionRequest.mockReturnValue(() => { }),
   logEvent: mockLogEvent.mockResolvedValue(undefined),
   isE2EMode: vi.fn().mockResolvedValue(false),
   getProviderSettings: vi.fn().mockResolvedValue({
@@ -90,10 +91,10 @@ vi.mock('@/stores/taskStore', () => ({
 // Mock framer-motion for simpler testing
 vi.mock('framer-motion', () => ({
   motion: {
-    h1: ({ children, ...props }: { children: React.ReactNode; [key: string]: unknown }) => (
+    h1: ({ children, ...props }: { children: React.ReactNode;[key: string]: unknown }) => (
       <h1 {...props}>{children}</h1>
     ),
-    div: ({ children, ...props }: { children: React.ReactNode; [key: string]: unknown }) => (
+    div: ({ children, ...props }: { children: React.ReactNode;[key: string]: unknown }) => (
       <div {...props}>{children}</div>
     ),
     button: ({
@@ -201,7 +202,7 @@ describe('Home Page Integration', () => {
 
       // Assert
       expect(
-        screen.getByRole('heading', { name: /what will you accomplish today/i }),
+        screen.getByRole('heading', { name: /how can i help you today/i }),
       ).toBeInTheDocument();
     });
 

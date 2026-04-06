@@ -266,8 +266,8 @@ describe('Core Package Integration', () => {
         resourcesPath: '/app/resources',
       });
 
-      const resolved = pathsModule.resolveResourcesPath(config, 'assets', 'logo.png');
-      expect(resolved).toBe(path.join('/app/resources', 'assets', 'logo.png'));
+      const resolved = pathsModule.resolveResourcesPath(config, 'assets', 'icon.png');
+      expect(resolved).toBe(path.join('/app/resources', 'assets', 'icon.png'));
     });
 
     it('should return null for resources path when not set', () => {
@@ -275,7 +275,7 @@ describe('Core Package Integration', () => {
 
       const config = pathsModule.createDefaultPlatformConfig('TestApp');
 
-      const resolved = pathsModule.resolveResourcesPath(config, 'assets', 'logo.png');
+      const resolved = pathsModule.resolveResourcesPath(config, 'assets', 'icon.png');
       expect(resolved).toBeNull();
     });
   });

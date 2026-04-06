@@ -1,0 +1,26 @@
+[
+    {
+        "id": "voter-123",
+        "name": "John Doe",
+        "address": "123 Election Way, Springfield",
+        "status": "Signature Required",
+        "ballot_type": "Absentee",
+        "received_date": "2026-03-20"
+    },
+    {
+        "id": "voter-456",
+        "name": "Jane Smith",
+        "address": "456 Democracy St, Springfield",
+        "status": "Accepted",
+        "ballot_type": "Absentee",
+        "received_date": "2026-03-21"
+    },
+    {
+        "id": "voter-789",
+        "name": "Robert Miller",
+        "address": "789 Liberty Ln, Springfield",
+        "status": "Not Received",
+        "ballot_type": "Absentee",
+        "received_date": null
+    }
+]

@@ -11,9 +11,7 @@ import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import ConversationListItem from './ConversationListItem';
 import SettingsDialog from './SettingsDialog';
-import { Gear, ChatText, MagnifyingGlass } from '@phosphor-icons/react';
-import logoImage from '/assets/logo-1.png';
-
+import { Gear, ChatText, MagnifyingGlass, SignOut } from '@phosphor-icons/react';
 export default function Sidebar() {
   const navigate = useNavigate();
   const [showSettings, setShowSettings] = useState(false);
@@ -43,7 +41,7 @@ export default function Sidebar() {
   }, [updateTaskStatus, addTaskUpdate, accomplish]);
 
   const handleNewConversation = () => {
-    navigate('/');
+    navigate('/home');
   };
 
   return (
@@ -109,23 +107,32 @@ export default function Sidebar() {
           {/* Logo - Bottom Left */}
           <div className="flex items-center">
             <img
-              src={logoImage}
-              alt="Accomplish"
-              className="dark:invert"
-              style={{ height: '20px', paddingLeft: '6px' }}
+              src="/icon.png"
+              alt="Sonline LLC"
+              className="h-8 w-auto px-1.5"
             />
           </div>
 
-          {/* Settings Button - Bottom Right */}
-          <Button
-            data-testid="sidebar-settings-button"
-            variant="ghost"
-            size="icon"
-            onClick={() => setShowSettings(true)}
-            title={t('settings')}
-          >
-            <Gear className="h-4 w-4" />
-          </Button>
+          {/* Settings + Logout Buttons - Bottom Right */}
+          <div className="flex items-center gap-1">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => navigate('/')}
+              title="Logout"
+            >
+              <SignOut className="h-4 w-4" />
+            </Button>
+            <Button
+              data-testid="sidebar-settings-button"
+              variant="ghost"
+              size="icon"
+              onClick={() => setShowSettings(true)}
+              title={t('settings')}
+            >
+              <Gear className="h-4 w-4" />
+            </Button>
+          </div>
         </div>
       </div>
 

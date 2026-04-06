@@ -154,6 +154,27 @@ async function main() {
   console.log(`\nNode.js v${NODE_VERSION} Binary Downloader`);
   console.log('='.repeat(50));
 
+  // Parse command line arguments
+  const args = process.argv.slice(2);
+  let platformFilter = null;
+
+  for (const arg of args) {
+    if (arg.startsWith('--platform=')) {
+      platformFilter = arg.split('=')[1];
+    }
+  }
+
+  // Filter platforms based on argument
+  const platformsToDownload = platformFilter
+    ? PLATFORMS.filter((p) => p.name === platformFilter)
+    : PLATFORMS;
+
+  if (platformFilter && platformsToDownload.length === 0) {
+    console.error(`\nError: Unknown platform "${platformFilter}"`);
+    console.error(`Supported platforms: ${PLATFORMS.map((p) => p.name).join(', ')}`);
+    process.exit(1);
+  }
+
   // Create resources directory
   if (!fs.existsSync(RESOURCES_DIR)) {
     fs.mkdirSync(RESOURCES_DIR, { recursive: true });
@@ -165,7 +186,7 @@ async function main() {
     fs.mkdirSync(tempDir, { recursive: true });
   }
 
-  for (const platform of PLATFORMS) {
+  for (const platform of platformsToDownload) {
     console.log(`\nProcessing ${platform.name}...`);
 
     const archivePath = path.join(tempDir, platform.file);
@@ -202,7 +223,7 @@ async function main() {
 
   // List what was downloaded
   console.log('\nDirectory structure:');
-  for (const platform of PLATFORMS) {
+  for (const platform of platformsToDownload) {
     const destDir = path.join(RESOURCES_DIR, platform.name);
     if (fs.existsSync(destDir)) {
       const contents = fs.readdirSync(destDir);

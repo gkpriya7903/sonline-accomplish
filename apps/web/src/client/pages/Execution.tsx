@@ -797,7 +797,7 @@ export function ExecutionPage() {
               })}
             </p>
             <div className="mt-3">
-              <Button onClick={() => navigate('/')}>{tCommon('buttons.startNewTask')}</Button>
+              <Button onClick={() => navigate('/home')}>{tCommon('buttons.startNewTask')}</Button>
             </div>
           </div>
         )}

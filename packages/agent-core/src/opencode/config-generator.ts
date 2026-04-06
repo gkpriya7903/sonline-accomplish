@@ -293,7 +293,7 @@ function resolveMcpCommand(
   if (!fs.existsSync(distPath)) {
     throw new Error(
       `[OpenCode Config] Missing MCP dist entry: ${distPath}. ` +
-        'Run "pnpm -F @accomplish/desktop build:mcp-tools:dev" before launching.',
+      'Run "pnpm -F @accomplish/desktop build:mcp-tools:dev" before launching.',
     );
   }
 
@@ -330,16 +330,16 @@ export function generateConfig(options: ConfigGeneratorOptions): GeneratedConfig
 ##############################################################################
 
 Review these skills and include any relevant ones in your start_task call's \`skills\` array.
-After calling start_task, you MUST read the SKILL.md file for each skill you listed.
+After calling start_task, you MUST read the SKILL.md file for each skill you listed using the \`read_file\` tool.
 
 **Available Skills:**
 
 ${skills
-  .map(
-    (s) => `- **${s.name}** (${s.command}): ${s.description}
+        .map(
+          (s) => `- **${s.name}** (${s.command}): ${s.description}
   File: ${s.filePath}`,
-  )
-  .join('\n\n')}
+        )
+        .join('\n\n')}
 
 Use empty array [] if no skills apply to your task.
 
@@ -352,7 +352,7 @@ Use empty array [] if no skills apply to your task.
   if (!bundledNodeBinPath) {
     throw new Error(
       '[OpenCode Config] Missing bundled Node.js path; cannot launch MCP tools. ' +
-        'Run "pnpm -F @accomplish/desktop download:nodejs" and rebuild artifacts.',
+      'Run "pnpm -F @accomplish/desktop download:nodejs" and rebuild artifacts.',
     );
   }
 
