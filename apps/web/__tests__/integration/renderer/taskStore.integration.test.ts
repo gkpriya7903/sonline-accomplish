@@ -861,7 +861,9 @@ describe('taskStore Integration', () => {
           startTime: 123,
         },
         startupStageTaskId: 'task-2',
-        todos: [{ id: 'todo-1', content: 'Finish setup', status: 'in_progress' }],
+        todos: [
+          { id: 'todo-1', content: 'Finish setup', status: 'in_progress', priority: 'normal' },
+        ],
         todosTaskId: 'task-2',
       });
       mockAccomplish.deleteTask.mockResolvedValueOnce(undefined);
@@ -923,7 +925,9 @@ describe('taskStore Integration', () => {
           startTime: 123,
         },
         startupStageTaskId: 'task-1',
-        todos: [{ id: 'todo-1', content: 'Finish setup', status: 'in_progress' }],
+        todos: [
+          { id: 'todo-1', content: 'Finish setup', status: 'in_progress', priority: 'normal' },
+        ],
         todosTaskId: 'task-1',
       });
       mockAccomplish.deleteTask.mockResolvedValueOnce(undefined);
@@ -994,7 +998,9 @@ describe('taskStore Integration', () => {
           startTime: 123,
         },
         startupStageTaskId: 'task-1',
-        todos: [{ id: 'todo-1', content: 'Finish setup', status: 'in_progress' }],
+        todos: [
+          { id: 'todo-1', content: 'Finish setup', status: 'in_progress', priority: 'normal' },
+        ],
         todosTaskId: 'task-1',
       });
       mockAccomplish.clearTaskHistory.mockResolvedValueOnce(undefined);
@@ -1210,7 +1216,7 @@ describe('taskStore Integration', () => {
       useTaskStore.setState({
         currentTask: task,
         tasks: [task],
-        todos: [{ id: 'todo-1', content: 'First task', status: 'in_progress' }],
+        todos: [{ id: 'todo-1', content: 'First task', status: 'in_progress', priority: 'normal' }],
         todosTaskId: 'task-123',
       });
 
@@ -1234,7 +1240,7 @@ describe('taskStore Integration', () => {
       useTaskStore.setState({
         currentTask: task,
         tasks: [task],
-        todos: [{ id: 'todo-1', content: 'First task', status: 'completed' }],
+        todos: [{ id: 'todo-1', content: 'First task', status: 'completed', priority: 'normal' }],
         todosTaskId: 'task-123',
       });
 
@@ -1258,7 +1264,7 @@ describe('taskStore Integration', () => {
       useTaskStore.setState({
         currentTask: task,
         tasks: [task],
-        todos: [{ id: 'todo-1', content: 'First task', status: 'in_progress' }],
+        todos: [{ id: 'todo-1', content: 'First task', status: 'in_progress', priority: 'normal' }],
         todosTaskId: 'task-123',
       });
 
