@@ -5,7 +5,9 @@
     "completed": "已完成",
     "failed": "失败",
     "cancelled": "已取消",
-    "stopped": "已停止"
+    "stopped": "已停止",
+    "pending": "待处理",
+    "waiting_permission": "等待权限"
   },
   "waiting": {
     "title": "等待其他任务完成",
@@ -27,7 +29,14 @@
     "interruptedPlaceholder": "输入新指令...",
     "noSessionPlaceholder": "发送新指令重试...",
     "completedPlaceholder": "输入新指令...",
-    "defaultPlaceholder": "输入内容..."
+    "defaultPlaceholder": "输入内容...",
+    "dropFilesToAttach": "拖放文件以附加"
+  },
+  "questionPrompt": {
+    "oauthConnecting": "正在连接 {{provider}}...",
+    "oauthConnected": "{{provider}} 已连接。",
+    "oauthFailed": "无法连接 {{provider}}。请重试。",
+    "oauthStillDisconnected": "{{provider}} 仍未连接。请完成登录后再试。"
   },
   "taskStatus": "任务{{status}}",
   "processing": "处理中",
@@ -94,5 +103,6 @@
     "title": "任务",
     "progress": "{{completed}} / {{total}}"
   },
-  "copyToClipboard": "复制到剪贴板"
+  "copyToClipboard": "复制到剪贴板",
+  "startNewTask": "开始新任务"
 }

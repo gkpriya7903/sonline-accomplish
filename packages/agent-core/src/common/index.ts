@@ -2,6 +2,9 @@
 
 // === TYPES ===
 
+// Gateway types
+export type { CreditUsage } from './types/gateway.js';
+
 // Task types
 export type {
   TaskStatus,
@@ -41,6 +44,10 @@ export type {
   LiteLLMModel,
   LiteLLMConfig,
   LMStudioConfig,
+  HuggingFaceLocalModelInfo,
+  HuggingFaceLocalConfig,
+  NimModel,
+  NimConfig,
 } from './types/provider.js';
 export {
   DEFAULT_PROVIDERS,
@@ -48,6 +55,9 @@ export {
   ALLOWED_API_KEY_PROVIDERS,
   STANDARD_VALIDATION_PROVIDERS,
   ZAI_ENDPOINTS,
+  MINIMAX_DEFAULT_BASE_URL,
+  NIM_DEFAULT_BASE_URL,
+  COPILOT_MODELS,
 } from './types/provider.js';
 
 // Provider settings types
@@ -67,10 +77,15 @@ export type {
   LMStudioCredentials,
   AzureFoundryCredentials,
   OAuthCredentials,
+  CopilotOAuthCredentials,
+  AccomplishAiCredentials,
+  CustomCredentials,
+  NimCredentials,
   ProviderCredentials,
   ToolSupportStatus,
   ConnectedProvider,
   ProviderSettings,
+  HuggingFaceLocalCredentials,
 } from './types/providerSettings.js';
 export {
   PROVIDER_META,
@@ -93,7 +108,6 @@ export type {
   VertexServiceAccountCredentials,
   VertexAdcCredentials,
 } from './types/auth.js';
-
 // OpenCode message types
 export type {
   OpenCodeMessage,
@@ -110,6 +124,17 @@ export type {
 // Skills types
 export type { SkillSource, Skill, SkillFrontmatter } from './types/skills.js';
 
+// Connector types
+export {
+  OAuthProviderId,
+  getOAuthProviderDisplayName,
+  isOAuthProviderId,
+} from './types/connector.js';
+export type { ConnectorStatus, OAuthTokens, McpConnector } from './types/connector.js';
+
+// Workspace types
+export type { Workspace, WorkspaceCreateInput, WorkspaceUpdateInput } from './types/workspace.js';
+
 // Other types
 export type { TodoItem } from './types/todo.js';
 export type { LogLevel, LogSource, LogEntry } from './types/logging.js';
@@ -123,6 +148,7 @@ export {
   PERMISSION_API_PORT,
   QUESTION_API_PORT,
   PERMISSION_REQUEST_TIMEOUT_MS,
+  CONNECTOR_AUTH_REQUIRED_MARKER,
   LOG_MAX_FILE_SIZE_BYTES,
   LOG_RETENTION_DAYS,
   LOG_BUFFER_FLUSH_INTERVAL_MS,

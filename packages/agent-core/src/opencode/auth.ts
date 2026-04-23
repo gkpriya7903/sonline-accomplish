@@ -1,6 +1,9 @@
 import * as os from 'os';
 import * as path from 'path';
 import * as fs from 'fs';
+import { createConsoleLogger } from '../utils/logging.js';
+
+const log = createConsoleLogger({ prefix: 'OpenCodeAuth' });
 
 interface OpenCodeOauthAuthEntry {
   type?: string;
@@ -17,15 +20,18 @@ export function getOpenCodeAuthJsonPath(): string {
   return path.join(getOpenCodeDataHome(), 'opencode', 'auth.json');
 }
 
-function readOpenCodeAuthJson(): Record<string, unknown> | null {
+function readJsonFile(filePath: string): Record<string, unknown> | null {
   try {
-    const authPath = getOpenCodeAuthJsonPath();
-    if (!fs.existsSync(authPath)) return null;
-    const raw = fs.readFileSync(authPath, 'utf8');
+    if (!fs.existsSync(filePath)) return null;
+    const raw = fs.readFileSync(filePath, 'utf8');
     return JSON.parse(raw) as Record<string, unknown>;
   } catch {
     return null;
   }
+}
+
+function readOpenCodeAuthJson(): Record<string, unknown> | null {
+  return readJsonFile(getOpenCodeAuthJsonPath());
 }
 
 export function getOpenAiOauthStatus(): { connected: boolean; expires?: number } {
@@ -41,6 +47,20 @@ export function getOpenAiOauthStatus(): { connected: boolean; expires?: number }
   const refresh = oauth.refresh;
   const connected = typeof refresh === 'string' && refresh.trim().length > 0;
   return { connected, expires: oauth.expires };
+}
+
+export function getOpenAiOauthAccessToken(): string | null {
+  const authJson = readOpenCodeAuthJson();
+  if (!authJson) return null;
+
+  const entry = authJson.openai;
+  if (!entry || typeof entry !== 'object') return null;
+
+  const oauth = entry as OpenCodeOauthAuthEntry;
+  if (oauth.type !== 'oauth') return null;
+
+  const access = oauth.access;
+  return typeof access === 'string' && access.trim().length > 0 ? access : null;
 }
 
 export function getOpenCodeAuthPath(): string {
@@ -66,7 +86,7 @@ export function writeOpenCodeAuth(
     try {
       auth = JSON.parse(fs.readFileSync(authPath, 'utf-8'));
     } catch (_e) {
-      console.warn('[OpenCode Auth] Failed to parse existing auth.json, creating new one');
+      log.warn('[OpenCode Auth] Failed to parse existing auth.json, creating new one');
       auth = {};
     }
   }
@@ -76,5 +96,21 @@ export function writeOpenCodeAuth(
   }
 
   fs.writeFileSync(authPath, JSON.stringify(auth, null, 2));
-  console.log('[OpenCode Auth] Updated auth.json at:', authPath);
+  log.info(`[OpenCode Auth] Updated auth.json at: ${authPath}`);
 }
+
+// Slack MCP OAuth helpers — re-exported from auth-slack-mcp.ts
+export type { OpenCodeMcpOauthStatus } from './auth-slack-mcp.js';
+export {
+  OPENCODE_SLACK_MCP_SERVER_URL,
+  OPENCODE_SLACK_MCP_CLIENT_ID,
+  OPENCODE_SLACK_MCP_CALLBACK_HOST,
+  OPENCODE_SLACK_MCP_CALLBACK_PORT,
+  OPENCODE_SLACK_MCP_CALLBACK_PATH,
+  getSlackMcpCallbackUrl,
+  getOpenCodeMcpAuthJsonPath,
+  getSlackMcpOauthStatus,
+  setSlackMcpPendingAuth,
+  setSlackMcpTokens,
+  clearSlackMcpAuth,
+} from './auth-slack-mcp.js';

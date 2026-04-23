@@ -13,9 +13,27 @@ export type ProviderId =
   | 'litellm'
   | 'minimax'
   | 'lmstudio'
-  | 'vertex';
+  | 'vertex'
+  | 'huggingface-local'
+  | 'nebius'
+  | 'together'
+  | 'fireworks'
+  | 'groq'
+  | 'venice'
+  | 'nim'
+  | 'custom'
+  | 'copilot'
+  | 'accomplish-ai';
 
-export type ProviderCategory = 'classic' | 'aws' | 'gcp' | 'azure' | 'local' | 'proxy' | 'hybrid';
+export type ProviderCategory =
+  | 'classic'
+  | 'aws'
+  | 'gcp'
+  | 'azure'
+  | 'local'
+  | 'proxy'
+  | 'hybrid'
+  | 'accomplish';
 
 export interface ProviderMeta {
   id: ProviderId;
@@ -130,6 +148,83 @@ export const PROVIDER_META: Record<ProviderId, ProviderMeta> = {
     logoKey: 'lmstudio',
     helpUrl: 'https://lmstudio.ai/',
   },
+  'huggingface-local': {
+    id: 'huggingface-local',
+    name: 'HuggingFace Local',
+    category: 'local',
+    label: 'Local Models',
+    logoKey: 'huggingface',
+  },
+  nebius: {
+    id: 'nebius',
+    name: 'Nebius AI',
+    category: 'classic',
+    label: 'Llama & DeepSeek models',
+    logoKey: 'nebius',
+    helpUrl: 'https://studio.nebius.ai/',
+  },
+  together: {
+    id: 'together',
+    name: 'Together AI',
+    category: 'classic',
+    label: 'Llama & Mixtral models',
+    logoKey: 'together',
+    helpUrl: 'https://api.together.xyz/settings/api-keys',
+  },
+  fireworks: {
+    id: 'fireworks',
+    name: 'Fireworks AI',
+    category: 'classic',
+    label: 'Fast inference models',
+    logoKey: 'fireworks',
+    helpUrl: 'https://fireworks.ai/account/api-keys',
+  },
+  groq: {
+    id: 'groq',
+    name: 'Groq',
+    category: 'classic',
+    label: 'Ultra-fast Llama models',
+    logoKey: 'groq',
+    helpUrl: 'https://console.groq.com/keys',
+  },
+  venice: {
+    id: 'venice',
+    name: 'Venice AI',
+    category: 'classic',
+    label: 'Service',
+    logoKey: 'venice',
+    helpUrl: 'https://venice.ai/settings/api',
+  },
+  nim: {
+    id: 'nim',
+    name: 'NVIDIA NIM',
+    category: 'classic',
+    label: 'NVIDIA-hosted models',
+    logoKey: 'nim',
+    helpUrl: 'https://org.ngc.nvidia.com/setup/api-key',
+  },
+  custom: {
+    id: 'custom',
+    name: 'Custom Endpoint',
+    category: 'hybrid',
+    label: 'Custom',
+    logoKey: 'custom',
+  },
+  copilot: {
+    id: 'copilot',
+    name: 'GitHub Copilot',
+    category: 'classic',
+    label: 'Service',
+    logoKey: 'github-copilot',
+    helpUrl: 'https://github.com/settings/copilot',
+  },
+  'accomplish-ai': {
+    id: 'accomplish-ai',
+    name: 'Accomplish AI',
+    category: 'accomplish',
+    label: 'Free Tier',
+    logoKey: 'accomplish',
+  },
 };
 
 export type ConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'error';
@@ -178,6 +273,25 @@ export interface LMStudioCredentials {
   serverUrl: string;
 }
 
+export interface HuggingFaceLocalCredentials {
+  type: 'huggingface-local';
+  modelId: string;
+}
+
+export interface CustomCredentials {
+  type: 'custom';
+  baseUrl: string;
+  modelName: string;
+  hasApiKey: boolean;
+  keyPrefix?: string;
+}
+
+export interface NimCredentials {
+  type: 'nim';
+  serverUrl: string;
+  keyPrefix: string;
+}
+
 export interface AzureFoundryCredentials {
   type: 'azure-foundry';
   authMethod: 'api-key' | 'entra-id';
@@ -199,6 +313,15 @@ export interface OAuthCredentials {
   oauthProvider: 'chatgpt';
 }
 
+export interface CopilotOAuthCredentials {
+  type: 'copilot-oauth';
+}
+
+export interface AccomplishAiCredentials {
+  type: 'accomplish-ai';
+  deviceFingerprint: string;
+}
+
 export type ProviderCredentials =
   | ApiKeyCredentials
   | BedrockProviderCredentials
@@ -209,7 +332,12 @@ export type ProviderCredentials =
   | ZaiCredentials
   | AzureFoundryCredentials
   | LMStudioCredentials
-  | OAuthCredentials;
+  | OAuthCredentials
+  | HuggingFaceLocalCredentials
+  | CopilotOAuthCredentials
+  | AccomplishAiCredentials
+  | CustomCredentials
+  | NimCredentials;
 
 export type ToolSupportStatus = 'supported' | 'unsupported' | 'unknown';
 
@@ -220,6 +348,8 @@ export interface ConnectedProvider {
   credentials: ProviderCredentials;
   lastConnectedAt: string;
   availableModels?: Array<{ id: string; name: string; toolSupport?: ToolSupportStatus }>;
+  /** Custom base URL override set by the user (for providers with editableBaseUrl: true) */
+  customBaseUrl?: string;
 }
 
 export interface ProviderSettings {
@@ -260,6 +390,14 @@ export const DEFAULT_MODELS: Partial<Record<ProviderId, string>> = {
   zai: 'zai/glm-4.7-flashx',
   minimax: 'minimax/MiniMax-M2',
   bedrock: 'amazon-bedrock/anthropic.claude-opus-4-5-20251101-v1:0',
+  nebius: 'nebius/meta-llama/Meta-Llama-3.1-70B-Instruct',
+  together: 'together/meta-llama/Llama-3-70b-chat-hf',
+  fireworks: 'fireworks/accounts/fireworks/models/llama-v3-70b-instruct',
+  groq: 'groq/llama3-70b-8192',
+  venice: 'venice/llama-3.3-70b',
+  nim: 'nim/meta/llama-3.1-70b-instruct',
+  copilot: 'copilot/gpt-4o',
+  'accomplish-ai': 'accomplish-ai/accomplish-free',
 };
 
 export function getDefaultModelForProvider(providerId: ProviderId): string | null {
@@ -286,4 +424,15 @@ export const PROVIDER_ID_TO_OPENCODE: Record<ProviderId, string> = {
   minimax: 'minimax',
   lmstudio: 'lmstudio',
   vertex: 'vertex',
+  // HuggingFace Local exposes an OpenAI-compatible API; opencode connects via OPENAI_API_BASE env var
+  'huggingface-local': 'openai',
+  nebius: 'nebius',
+  together: 'together',
+  fireworks: 'fireworks',
+  groq: 'groq',
+  venice: 'venice',
+  nim: 'nim',
+  custom: 'custom',
+  copilot: 'github-copilot',
+  'accomplish-ai': 'accomplish-ai',
 };

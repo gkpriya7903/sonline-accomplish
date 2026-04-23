@@ -1,54 +1,10 @@
 import crypto from 'crypto';
-import type {
-  OAuthTokens,
-  OAuthMetadata,
-  OAuthClientRegistration,
-} from '../common/types/connector.js';
+import type { OAuthMetadata, OAuthClientRegistration } from '../common/types/connector.js';
+import { fetchWithTimeout } from './oauth-metadata.js';
 
-const OAUTH_FETCH_TIMEOUT_MS = 30_000;
-
-function fetchWithTimeout(url: string, options: RequestInit = {}): Promise<Response> {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), OAUTH_FETCH_TIMEOUT_MS);
-  return fetch(url, { ...options, signal: controller.signal }).finally(() =>
-    clearTimeout(timeoutId),
-  );
-}
-
-/**
- * Discover OAuth 2.0 authorization server metadata from an MCP server URL.
- * Fetches from {serverUrl}/.well-known/oauth-authorization-server
- */
-export async function discoverOAuthMetadata(serverUrl: string): Promise<OAuthMetadata> {
-  const url = new URL('/.well-known/oauth-authorization-server', serverUrl);
-  const response = await fetchWithTimeout(url.toString(), {
-    method: 'GET',
-    headers: { Accept: 'application/json' },
-  });
-
-  if (!response.ok) {
-    throw new Error(
-      `Failed to discover OAuth metadata from ${url.toString()}: ${response.status} ${response.statusText}`,
-    );
-  }
-
-  const data = (await response.json()) as Record<string, unknown>;
-
-  const authorizationEndpoint = data.authorization_endpoint as string | undefined;
-  const tokenEndpoint = data.token_endpoint as string | undefined;
-
-  if (!authorizationEndpoint || !tokenEndpoint) {
-    throw new Error('Invalid OAuth metadata: missing authorization_endpoint or token_endpoint');
-  }
-
-  return {
-    issuer: data.issuer as string | undefined,
-    authorizationEndpoint,
-    tokenEndpoint,
-    registrationEndpoint: data.registration_endpoint as string | undefined,
-    scopesSupported: data.scopes_supported as string[] | undefined,
-  };
-}
+export type { OAuthProtectedResourceMetadata } from './oauth-metadata.js';
+export { discoverOAuthMetadata, discoverOAuthProtectedResourceMetadata } from './oauth-metadata.js';
+export { exchangeCodeForTokens, refreshAccessToken, isTokenExpired } from './oauth-tokens.js';
 
 /**
  * Register an OAuth client dynamically with the authorization server.
@@ -119,6 +75,7 @@ export function buildAuthorizationUrl(params: {
   codeChallenge: string;
   state: string;
   scope?: string;
+  extraParams?: Record<string, string>;
 }): string {
   const url = new URL(params.authorizationEndpoint);
   url.searchParams.set('response_type', 'code');
@@ -130,118 +87,10 @@ export function buildAuthorizationUrl(params: {
   if (params.scope) {
     url.searchParams.set('scope', params.scope);
   }
+  if (params.extraParams) {
+    for (const [key, value] of Object.entries(params.extraParams)) {
+      url.searchParams.set(key, value);
+    }
+  }
   return url.toString();
-}
-
-/**
- * Exchange an authorization code for access and refresh tokens.
- */
-export async function exchangeCodeForTokens(params: {
-  tokenEndpoint: string;
-  code: string;
-  codeVerifier: string;
-  clientId: string;
-  clientSecret?: string;
-  redirectUri: string;
-}): Promise<OAuthTokens> {
-  const body = new URLSearchParams({
-    grant_type: 'authorization_code',
-    code: params.code,
-    code_verifier: params.codeVerifier,
-    client_id: params.clientId,
-    redirect_uri: params.redirectUri,
-  });
-
-  if (params.clientSecret) {
-    body.set('client_secret', params.clientSecret);
-  }
-
-  const response = await fetchWithTimeout(params.tokenEndpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: body.toString(),
-  });
-
-  if (!response.ok) {
-    const errorBody = await response.text();
-    throw new Error(
-      `Token exchange failed: ${response.status} ${response.statusText} - ${errorBody}`,
-    );
-  }
-
-  const data = (await response.json()) as Record<string, unknown>;
-
-  const accessToken = data.access_token as string | undefined;
-  if (!accessToken) {
-    throw new Error('Token response missing access_token');
-  }
-
-  const expiresIn = data.expires_in as number | undefined;
-
-  return {
-    accessToken,
-    refreshToken: data.refresh_token as string | undefined,
-    tokenType: (data.token_type as string) || 'Bearer',
-    expiresAt: expiresIn ? Date.now() + expiresIn * 1000 : undefined,
-    scope: data.scope as string | undefined,
-  };
-}
-
-/**
- * Refresh an expired access token using a refresh token.
- */
-export async function refreshAccessToken(params: {
-  tokenEndpoint: string;
-  refreshToken: string;
-  clientId: string;
-  clientSecret?: string;
-}): Promise<OAuthTokens> {
-  const body = new URLSearchParams({
-    grant_type: 'refresh_token',
-    refresh_token: params.refreshToken,
-    client_id: params.clientId,
-  });
-
-  if (params.clientSecret) {
-    body.set('client_secret', params.clientSecret);
-  }
-
-  const response = await fetchWithTimeout(params.tokenEndpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: body.toString(),
-  });
-
-  if (!response.ok) {
-    const errorBody = await response.text();
-    throw new Error(
-      `Token refresh failed: ${response.status} ${response.statusText} - ${errorBody}`,
-    );
-  }
-
-  const data = (await response.json()) as Record<string, unknown>;
-
-  const accessToken = data.access_token as string | undefined;
-  if (!accessToken) {
-    throw new Error('Token refresh response missing access_token');
-  }
-
-  const expiresIn = data.expires_in as number | undefined;
-
-  return {
-    accessToken,
-    refreshToken: (data.refresh_token as string | undefined) ?? params.refreshToken,
-    tokenType: (data.token_type as string) || 'Bearer',
-    expiresAt: expiresIn ? Date.now() + expiresIn * 1000 : undefined,
-    scope: data.scope as string | undefined,
-  };
-}
-
-/**
- * Check if an OAuth access token is expired (with 5-minute buffer).
- */
-export function isTokenExpired(tokens: OAuthTokens): boolean {
-  if (!tokens.expiresAt) return false;
-  const bufferMs = 5 * 60 * 1000; // 5 minutes
-  return Date.now() >= tokens.expiresAt - bufferMs;
 }

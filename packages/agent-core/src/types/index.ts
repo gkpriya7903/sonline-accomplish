@@ -19,6 +19,7 @@ export type {
   StorageAPI,
   StorageOptions,
   StoredTask,
+  StoredFavorite,
   AppSettings,
   ThemePreference,
   TaskStorageAPI,
@@ -26,6 +27,7 @@ export type {
   ProviderSettingsAPI,
   SecureStorageAPI,
   DatabaseLifecycleAPI,
+  SchedulerStorageAPI,
 } from './storage.js';
 
 // Permission Handler API

@@ -1,86 +1,15 @@
 import path from 'path';
 import fs from 'fs';
-import { execFileSync, spawnSync } from 'child_process';
+import { execFileSync } from 'child_process';
 import type { CliResolverConfig, ResolvedCliPaths } from '../types.js';
+import { createConsoleLogger } from '../utils/logging.js';
+import {
+  getOpenCodePlatformInfo,
+  getCandidateAppRoots,
+  resolveWindowsCliFromLauncher,
+} from './cli-path-utils.js';
 
-const WINDOWS_OPENCODE_X64_PACKAGE = 'opencode-windows-x64';
-const WINDOWS_OPENCODE_X64_BASELINE_PACKAGE = 'opencode-windows-x64-baseline';
-const OPENCODE_LAUNCHER_PACKAGE = 'opencode-ai';
-let cachedWindowsPackageNames: string[] | null = null;
-
-function detectWindowsAvx2Support(): boolean {
-  const checkCommand =
-    '(Add-Type -MemberDefinition "[DllImport(""kernel32.dll"")] public static extern bool IsProcessorFeaturePresent(int ProcessorFeature);" -Name Kernel32 -Namespace Win32 -PassThru)::IsProcessorFeaturePresent(40)';
-
-  for (const shell of ['powershell.exe', 'pwsh.exe', 'pwsh', 'powershell']) {
-    try {
-      const result = spawnSync(shell, ['-NoProfile', '-NonInteractive', '-Command', checkCommand], {
-        encoding: 'utf-8',
-        timeout: 3000,
-        stdio: ['ignore', 'pipe', 'ignore'],
-        windowsHide: true,
-      });
-      if (result.status !== 0) {
-        continue;
-      }
-
-      const output = (result.stdout ?? '').trim().toLowerCase();
-      if (output === 'true' || output === '1') {
-        return true;
-      }
-      if (output === 'false' || output === '0') {
-        return false;
-      }
-    } catch {
-      continue;
-    }
-  }
-
-  return false;
-}
-
-function getWindowsPackageNames(): string[] {
-  if (cachedWindowsPackageNames) {
-    return cachedWindowsPackageNames;
-  }
-
-  const preferAvx2Binary = detectWindowsAvx2Support();
-  cachedWindowsPackageNames = preferAvx2Binary
-    ? [WINDOWS_OPENCODE_X64_PACKAGE, WINDOWS_OPENCODE_X64_BASELINE_PACKAGE]
-    : [WINDOWS_OPENCODE_X64_BASELINE_PACKAGE, WINDOWS_OPENCODE_X64_PACKAGE];
-
-  return cachedWindowsPackageNames;
-}
-
-function getOpenCodePlatformInfo(): { packageNames: string[]; binaryName: string } {
-  if (process.platform === 'win32') {
-    return {
-      packageNames: getWindowsPackageNames(),
-      binaryName: 'opencode.exe',
-    };
-  }
-  return {
-    packageNames: ['opencode-ai'],
-    binaryName: 'opencode',
-  };
-}
-
-function getCandidateAppRoots(appPath?: string): string[] {
-  const roots: string[] = [];
-
-  if (process.env.APP_ROOT) {
-    roots.push(path.resolve(process.env.APP_ROOT));
-  }
-
-  if (appPath) {
-    const resolvedAppPath = path.resolve(appPath);
-    roots.push(resolvedAppPath);
-    roots.push(path.resolve(resolvedAppPath, '..'));
-    roots.push(path.resolve(resolvedAppPath, '..', '..'));
-  }
-
-  return [...new Set(roots)];
-}
+const log = createConsoleLogger({ prefix: 'CLIResolver' });
 
 function resolveBundledCliPath(resourcesPath: string): ResolvedCliPaths | null {
   const { packageNames, binaryName } = getOpenCodePlatformInfo();
@@ -120,7 +49,7 @@ function resolveLocalCliPath(appPath?: string): ResolvedCliPaths | null {
       for (const packageName of packageNames) {
         const cliPath = path.join(root, 'node_modules', packageName, 'bin', binaryName);
         if (fs.existsSync(cliPath)) {
-          console.log('[CLI Resolver] Using local OpenCode CLI executable:', cliPath);
+          log.info(`[CLI Resolver] Using local OpenCode CLI executable: ${cliPath}`);
           return {
             cliPath,
             cliDir: path.dirname(cliPath),
@@ -141,46 +70,12 @@ function resolveLocalCliPath(appPath?: string): ResolvedCliPaths | null {
 
     const cliPath = path.join(root, 'node_modules', '.bin', binaryName);
     if (fs.existsSync(cliPath)) {
-      console.log('[CLI Resolver] Using local OpenCode CLI executable:', cliPath);
+      log.info(`[CLI Resolver] Using local OpenCode CLI executable: ${cliPath}`);
       return {
         cliPath,
         cliDir: path.dirname(cliPath),
         source: 'local',
       };
-    }
-  }
-
-  return null;
-}
-
-function resolveWindowsCliFromLauncher(
-  nodeModulesRoot: string,
-  packageNames: string[],
-): ResolvedCliPaths | null {
-  const launcherPackagePath = path.join(nodeModulesRoot, OPENCODE_LAUNCHER_PACKAGE);
-  if (!fs.existsSync(launcherPackagePath)) {
-    return null;
-  }
-
-  const candidateModuleRoots = new Set<string>([nodeModulesRoot]);
-  try {
-    const realLauncherPackagePath = fs.realpathSync(launcherPackagePath);
-    candidateModuleRoots.add(path.dirname(realLauncherPackagePath));
-  } catch {
-    // Ignore realpath failures and continue with known roots.
-  }
-
-  for (const moduleRoot of candidateModuleRoots) {
-    for (const packageName of packageNames) {
-      const cliPath = path.join(moduleRoot, packageName, 'bin', 'opencode.exe');
-      if (fs.existsSync(cliPath)) {
-        console.log('[CLI Resolver] Using OpenCode CLI executable via launcher package:', cliPath);
-        return {
-          cliPath,
-          cliDir: path.dirname(cliPath),
-          source: 'local',
-        };
-      }
     }
   }
 
@@ -224,10 +119,13 @@ export async function getCliVersion(cliPath: string): Promise<string | null> {
       }
     }
 
+    // Use execFileSync (no shell) so paths that contain spaces are passed
+    // directly to CreateProcess/execvp without cmd.exe quoting ambiguity.
+    // See: https://github.com/accomplish-ai/accomplish/issues/596
     const output = execFileSync(cliPath, ['--version'], {
       encoding: 'utf-8',
       timeout: 5000,
-      stdio: ['pipe', 'pipe', 'pipe'],
+      windowsHide: true,
     }).trim();
 
     const versionMatch = output.match(/(\d+\.\d+\.\d+)/);

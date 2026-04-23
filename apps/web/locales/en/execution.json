@@ -5,7 +5,9 @@
     "completed": "Completed",
     "failed": "Failed",
     "cancelled": "Cancelled",
-    "stopped": "Stopped"
+    "stopped": "Stopped",
+    "pending": "Pending",
+    "waiting_permission": "Waiting for permission"
   },
   "waiting": {
     "title": "Waiting for another task",
@@ -30,7 +32,14 @@
     "interruptedPlaceholder": "Give new instructions...",
     "noSessionPlaceholder": "Send a new instruction to retry...",
     "completedPlaceholder": "Give new instructions...",
-    "defaultPlaceholder": "Ask for something..."
+    "defaultPlaceholder": "Ask for something...",
+    "dropFilesToAttach": "Drop files to attach"
+  },
+  "questionPrompt": {
+    "oauthConnecting": "Connecting {{provider}}...",
+    "oauthConnected": "{{provider}} is connected.",
+    "oauthFailed": "Couldn't connect {{provider}}. Try again.",
+    "oauthStillDisconnected": "{{provider}} is still not connected. Finish signing in and try again."
   },
   "taskStatus": "Task {{status}}",
   "processing": "Processing",
@@ -94,5 +103,6 @@
   "todos": {
     "title": "Tasks",
     "progress": "{{completed}} of {{total}}"
-  }
+  },
+  "startNewTask": "Start New Task"
 }

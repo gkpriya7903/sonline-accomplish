@@ -63,6 +63,13 @@ vi.mock('electron', () => {
         webContents: {
           send: vi.fn(),
           isDestroyed: vi.fn(() => false),
+          capturePage: vi.fn(() =>
+            Promise.resolve({
+              toPNG: () => Buffer.from('fake-png-data'),
+              getSize: () => ({ width: 1920, height: 1080 }),
+            }),
+          ),
+          executeJavaScript: vi.fn(() => Promise.resolve('{"tag":"body","children":[]}')),
         },
       })),
       getFocusedWindow: vi.fn(() => ({
@@ -71,12 +78,23 @@ vi.mock('electron', () => {
       })),
       getAllWindows: vi.fn(() => [{ id: 1, webContents: { send: vi.fn() } }]),
     },
+    dialog: {
+      showSaveDialog: vi.fn(() =>
+        Promise.resolve({ canceled: false, filePath: '/tmp/bug-report.json' }),
+      ),
+      showOpenDialog: vi.fn(() => Promise.resolve({ canceled: false, filePaths: [] })),
+    },
+    nativeTheme: {
+      themeSource: 'system',
+      shouldUseDarkColors: false,
+    },
     shell: {
       openExternal: vi.fn(),
     },
     app: {
       isPackaged: false,
       getPath: vi.fn(() => '/tmp/test-app'),
+      getVersion: vi.fn(() => '1.0.0-test'),
     },
   };
 });
@@ -103,11 +121,84 @@ vi.mock('@main/opencode', () => ({
   getOpenCodeCliVersion: vi.fn(() => Promise.resolve('1.0.0')),
 }));
 
-// Mock OpenCode auth (ChatGPT OAuth) - used by handlers.ts for OpenAI OAuth
-vi.mock('@main/opencode/auth', () => ({
-  getOpenAiOauthStatus: vi.fn(() => ({ connected: false })),
+// Mock daemon-bootstrap — task handlers now proxy through DaemonClient
+const mockDaemonClient = {
+  call: vi.fn(async (method: string, params?: unknown) => {
+    if (method === 'task.start') {
+      const p = params as { prompt: string; taskId?: string };
+      return {
+        id: p?.taskId || 'tsk_daemon_test',
+        prompt: p?.prompt || 'test',
+        status: 'running',
+        messages: [],
+        createdAt: new Date().toISOString(),
+      };
+    }
+    if (method === 'session.resume') {
+      const p = params as { prompt: string; existingTaskId?: string };
+      return {
+        id: p?.existingTaskId || 'tsk_daemon_resume',
+        prompt: p?.prompt || 'test',
+        status: 'running',
+        messages: [],
+        createdAt: new Date().toISOString(),
+      };
+    }
+    if (method === 'task.get') {
+      const p = params as { taskId: string };
+      return mockTasks.find((t) => t.id === p.taskId) || null;
+    }
+    if (method === 'task.list') {
+      return mockTasks;
+    }
+    if (method === 'task.getTodos') {
+      return [];
+    }
+    return undefined;
+  }),
+  ping: vi.fn(async () => ({ status: 'ok' as const, uptime: 1000 })),
+  close: vi.fn(),
+  onNotification: vi.fn(),
+};
+
+vi.mock('@main/daemon-bootstrap', () => ({
+  getDaemonClient: vi.fn(() => mockDaemonClient),
+  getDaemonMode: vi.fn(() => 'socket'),
+  shutdownDaemon: vi.fn(),
+  bootstrapDaemon: vi.fn(),
+  registerNotificationForwarding: vi.fn(),
+}));
+
+const authBrowserMocks = vi.hoisted(() => ({
   loginOpenAiWithChatGpt: vi.fn(() => Promise.resolve({ openedUrl: undefined })),
 }));
+
+// Mock HuggingFace Local provider - used by handlers.ts for local inference
+vi.mock('@main/providers/huggingface-local', () => ({
+  startHuggingFaceServer: vi.fn(() => Promise.resolve({ success: true, port: 8080 })),
+  stopHuggingFaceServer: vi.fn(() => Promise.resolve()),
+  getHuggingFaceServerStatus: vi.fn(() => ({
+    running: false,
+    port: null,
+    loadedModel: null,
+    isLoading: false,
+  })),
+  testHuggingFaceConnection: vi.fn(() =>
+    Promise.resolve({ success: false, error: 'Server is not running' }),
+  ),
+  downloadModel: vi.fn(() => Promise.resolve({ success: true })),
+  listCachedModels: vi.fn(() => []),
+  deleteModel: vi.fn(() => Promise.resolve({ success: true })),
+  SUGGESTED_MODELS: [],
+}));
+
+const slackAuthMocks = vi.hoisted(() => ({
+  loginSlackMcp: vi.fn(() => Promise.resolve()),
+  logoutSlackMcp: vi.fn(() => Promise.resolve()),
+}));
+
+vi.mock('@main/opencode/auth-browser', () => authBrowserMocks);
+vi.mock('@main/opencode/slack-auth', () => slackAuthMocks);
 
 // Mock task history (stored in test state)
 const mockTasks: Array<{
@@ -116,6 +207,14 @@ const mockTasks: Array<{
   status: string;
   messages: unknown[];
   createdAt: string;
+  summary?: string;
+}> = [];
+
+const mockFavorites: Array<{
+  taskId: string;
+  prompt: string;
+  summary?: string;
+  favoritedAt: string;
 }> = [];
 
 // Mock app settings state
@@ -158,8 +257,27 @@ vi.mock('@accomplish_ai/agent-core', async (importOriginal) => {
     saveTodosForTask: vi.fn(),
     getTodosForTask: vi.fn(() => []),
     clearTodosForTask: vi.fn(),
+    addFavorite: vi.fn((taskId: string, prompt: string, summary?: string) => {
+      const existing = mockFavorites.findIndex((f) => f.taskId === taskId);
+      const entry = { taskId, prompt, summary, favoritedAt: new Date().toISOString() };
+      if (existing >= 0) {
+        mockFavorites[existing] = entry;
+      } else {
+        mockFavorites.push(entry);
+      }
+    }),
+    removeFavorite: vi.fn((taskId: string) => {
+      const i = mockFavorites.findIndex((f) => f.taskId === taskId);
+      if (i >= 0) {
+        mockFavorites.splice(i, 1);
+      }
+    }),
+    getFavorites: vi.fn(() => [...mockFavorites]),
+    isFavorite: vi.fn((taskId: string) => mockFavorites.some((f) => f.taskId === taskId)),
 
     // App settings
+    getNotificationsEnabled: vi.fn(() => true),
+    setNotificationsEnabled: vi.fn(),
     getDebugMode: vi.fn(() => mockDebugMode),
     setDebugMode: vi.fn((enabled: boolean) => {
       mockDebugMode = enabled;
@@ -280,6 +398,10 @@ vi.mock('@accomplish_ai/agent-core', async (importOriginal) => {
 
     // OAuth status
     getOpenAiOauthStatus: vi.fn(() => ({ connected: false })),
+    getSlackMcpOauthStatus: vi.fn(() => ({
+      connected: false,
+      pendingAuthorization: false,
+    })),
 
     // Azure token function
     getAzureEntraToken: vi.fn(() => Promise.resolve({ success: true, token: 'mock-token' })),
@@ -340,6 +462,13 @@ vi.mock('@main/config', () => ({
   getDesktopConfig: vi.fn(() => ({})),
 }));
 
+// Mock logging module
+const mockLogFn = vi.fn();
+const mockLogCollector = { log: mockLogFn, logEnv: vi.fn() };
+vi.mock('@main/logging', () => ({
+  getLogCollector: vi.fn(() => mockLogCollector),
+}));
+
 // Mock permission API
 const mockPendingPermissions = new Map<string, { resolve: (...args: unknown[]) => unknown }>();
 
@@ -362,9 +491,37 @@ vi.mock('@main/permission-api', () => ({
   QUESTION_API_PORT: 9227,
 }));
 
+// Mock fs module for bug report file writes
+vi.mock('fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('fs')>();
+  return {
+    ...actual,
+    default: {
+      ...actual,
+      writeFileSync: vi.fn(),
+      existsSync: vi.fn(() => false),
+      copyFileSync: vi.fn(),
+      promises: {
+        writeFile: vi.fn(() => Promise.resolve()),
+        access: vi.fn(() => Promise.reject(Object.assign(new Error('ENOENT'), { code: 'ENOENT' }))),
+        stat: vi.fn(() => Promise.resolve({ size: 1024 })),
+      },
+    },
+    writeFileSync: vi.fn(),
+    existsSync: vi.fn(() => false),
+    copyFileSync: vi.fn(),
+    promises: {
+      writeFile: vi.fn(() => Promise.resolve()),
+      access: vi.fn(() => Promise.reject(Object.assign(new Error('ENOENT'), { code: 'ENOENT' }))),
+      stat: vi.fn(() => Promise.resolve({ size: 1024 })),
+    },
+  };
+});
+
 // Import after mocks are set up
 import { registerIPCHandlers } from '@main/ipc/handlers';
-import { ipcMain, BrowserWindow as _BrowserWindow, shell } from 'electron';
+import { ipcMain, BrowserWindow as _BrowserWindow, shell, dialog } from 'electron';
+import fs from 'fs';
 
 // Type the mocked ipcMain with helpers
 type MockedIpcMain = typeof ipcMain & {
@@ -401,6 +558,7 @@ describe('IPC Handlers Integration', () => {
     vi.clearAllMocks();
     mockedIpcMain._clear();
     mockTasks.length = 0;
+    mockFavorites.length = 0;
     mockApiKeys = {};
     mockStoredCredentials = [];
     mockDebugMode = false;
@@ -470,6 +628,9 @@ describe('IPC Handlers Integration', () => {
       // OpenCode handlers
       expect(handlers.has('opencode:check')).toBe(true);
       expect(handlers.has('opencode:version')).toBe(true);
+      expect(handlers.has('opencode:auth:slack:status')).toBe(true);
+      expect(handlers.has('opencode:auth:slack:login')).toBe(true);
+      expect(handlers.has('opencode:auth:slack:logout')).toBe(true);
 
       // Model handlers
       expect(handlers.has('model:get')).toBe(true);
@@ -481,6 +642,15 @@ describe('IPC Handlers Integration', () => {
 
       // Shell handler
       expect(handlers.has('shell:open-external')).toBe(true);
+
+      // HuggingFace Local handlers
+      expect(handlers.has('huggingface-local:start-server')).toBe(true);
+      expect(handlers.has('huggingface-local:stop-server')).toBe(true);
+      expect(handlers.has('huggingface-local:server-status')).toBe(true);
+      expect(handlers.has('huggingface-local:test-connection')).toBe(true);
+      expect(handlers.has('huggingface-local:download-model')).toBe(true);
+      expect(handlers.has('huggingface-local:list-models')).toBe(true);
+      expect(handlers.has('huggingface-local:delete-model')).toBe(true);
 
       // Log handler
       expect(handlers.has('log:event')).toBe(true);
@@ -674,6 +844,38 @@ describe('IPC Handlers Integration', () => {
       const { deleteApiKey } = await import('@main/store/secureStorage');
       expect(deleteApiKey).toHaveBeenCalledWith('openai');
     });
+
+    it('opencode:auth:slack:status should return Slack MCP auth status', async () => {
+      const { getSlackMcpOauthStatus } = await import('@accomplish_ai/agent-core');
+      vi.mocked(getSlackMcpOauthStatus).mockReturnValue({
+        connected: true,
+        pendingAuthorization: false,
+      });
+
+      const result = await invokeHandler('opencode:auth:slack:status');
+
+      expect(result).toEqual({
+        connected: true,
+        pendingAuthorization: false,
+      });
+    });
+
+    it('opencode:auth:slack:login should start Slack MCP authentication', async () => {
+      const { loginSlackMcp } = await import('@main/opencode/slack-auth');
+
+      const result = await invokeHandler('opencode:auth:slack:login');
+
+      expect(loginSlackMcp).toHaveBeenCalled();
+      expect(result).toEqual({ ok: true });
+    });
+
+    it('opencode:auth:slack:logout should clear Slack MCP authentication', async () => {
+      const { logoutSlackMcp } = await import('@main/opencode/slack-auth');
+
+      await invokeHandler('opencode:auth:slack:logout');
+
+      expect(logoutSlackMcp).toHaveBeenCalled();
+    });
   });
 
   describe('Task Handlers', () => {
@@ -681,25 +883,17 @@ describe('IPC Handlers Integration', () => {
       registerIPCHandlers();
     });
 
-    it('task:start should create and start a new task', async () => {
+    it('task:start should proxy to daemon and return task', async () => {
       // Arrange
       const config = { prompt: 'Test task prompt' };
-      mockTaskManager.startTask.mockResolvedValue({
-        id: 'task_123',
-        prompt: 'Test task prompt',
-        status: 'running',
-        messages: [],
-        createdAt: new Date().toISOString(),
-      });
 
       // Act
       const result = await invokeHandler('task:start', config);
 
-      // Assert
-      expect(mockTaskManager.startTask).toHaveBeenCalledWith(
-        expect.stringMatching(/^task_/),
+      // Assert — task:start now proxies through DaemonClient
+      expect(mockDaemonClient.call).toHaveBeenCalledWith(
+        'task.start',
         expect.objectContaining({ prompt: 'Test task prompt' }),
-        expect.any(Object),
       );
       expect(result).toEqual(
         expect.objectContaining({
@@ -709,69 +903,66 @@ describe('IPC Handlers Integration', () => {
       );
     });
 
-    it('task:start should validate task config', async () => {
-      // Arrange - empty prompt
+    it('task:start should proxy to daemon', async () => {
+      // Arrange
+      const config = { prompt: 'Test prompt' };
 
-      // Act & Assert
-      await expect(invokeHandler('task:start', { prompt: '' })).rejects.toThrow();
-      await expect(invokeHandler('task:start', { prompt: '   ' })).rejects.toThrow();
+      // Act
+      const result = await invokeHandler('task:start', config);
+
+      // Assert — proxied to daemon RPC
+      expect(mockDaemonClient.call).toHaveBeenCalledWith(
+        'task.start',
+        expect.objectContaining({ prompt: 'Test prompt' }),
+      );
+      expect(result).toEqual(expect.objectContaining({ prompt: 'Test prompt', status: 'running' }));
     });
 
-    it('task:cancel should cancel a running task', async () => {
+    it('task:cancel should proxy to daemon', async () => {
       // Arrange
       const taskId = 'task_to_cancel';
-      mockTaskManager.hasActiveTask.mockReturnValue(true);
 
       // Act
       await invokeHandler('task:cancel', taskId);
 
-      // Assert
-      expect(mockTaskManager.cancelTask).toHaveBeenCalledWith(taskId);
+      // Assert — proxied to daemon RPC
+      expect(mockDaemonClient.call).toHaveBeenCalledWith('task.cancel', { taskId });
     });
 
-    it('task:cancel should cancel a queued task', async () => {
+    it('task:cancel should proxy queued task to daemon', async () => {
       // Arrange
       const taskId = 'task_queued';
-      mockTaskManager.isTaskQueued.mockReturnValue(true);
 
       // Act
       await invokeHandler('task:cancel', taskId);
 
-      // Assert
-      expect(mockTaskManager.cancelQueuedTask).toHaveBeenCalledWith(taskId);
+      // Assert — all cancel logic is in the daemon now
+      expect(mockDaemonClient.call).toHaveBeenCalledWith('task.cancel', { taskId });
     });
 
-    it('task:cancel should do nothing for non-existent task', async () => {
-      // Arrange
-      const taskId = 'task_nonexistent';
-      mockTaskManager.isTaskQueued.mockReturnValue(false);
-      mockTaskManager.hasActiveTask.mockReturnValue(false);
-
+    it('task:cancel should do nothing for undefined taskId', async () => {
       // Act
-      await invokeHandler('task:cancel', taskId);
+      await invokeHandler('task:cancel', undefined);
 
-      // Assert
-      expect(mockTaskManager.cancelTask).not.toHaveBeenCalled();
-      expect(mockTaskManager.cancelQueuedTask).not.toHaveBeenCalled();
+      // Assert — no RPC call for undefined taskId
+      expect(mockDaemonClient.call).not.toHaveBeenCalledWith('task.cancel', expect.anything());
     });
 
-    it('task:interrupt should interrupt a running task', async () => {
+    it('task:interrupt should proxy to daemon', async () => {
       // Arrange
       const taskId = 'task_to_interrupt';
-      mockTaskManager.hasActiveTask.mockReturnValue(true);
 
       // Act
       await invokeHandler('task:interrupt', taskId);
 
       // Assert
-      expect(mockTaskManager.interruptTask).toHaveBeenCalledWith(taskId);
+      expect(mockDaemonClient.call).toHaveBeenCalledWith('task.interrupt', { taskId });
     });
 
-    it('task:get should return task from history', async () => {
+    it('task:get should proxy to daemon and return task', async () => {
       // Arrange
-      const taskId = 'task_existing';
       mockTasks.push({
-        id: taskId,
+        id: 'task_existing',
         prompt: 'Existing task',
         status: 'completed',
         messages: [],
@@ -779,29 +970,30 @@ describe('IPC Handlers Integration', () => {
       });
 
       // Act
-      const result = await invokeHandler('task:get', taskId);
+      const result = await invokeHandler('task:get', 'task_existing');
 
       // Assert
+      expect(mockDaemonClient.call).toHaveBeenCalledWith('task.get', { taskId: 'task_existing' });
       expect(result).toEqual(
         expect.objectContaining({
-          id: taskId,
+          id: 'task_existing',
           prompt: 'Existing task',
-          status: 'completed',
         }),
       );
     });
 
     it('task:get should return null for non-existent task', async () => {
-      // Arrange - no tasks
-
       // Act
       const result = await invokeHandler('task:get', 'task_nonexistent');
 
       // Assert
+      expect(mockDaemonClient.call).toHaveBeenCalledWith('task.get', {
+        taskId: 'task_nonexistent',
+      });
       expect(result).toBeNull();
     });
 
-    it('task:list should return all tasks from history', async () => {
+    it('task:list should proxy to daemon', async () => {
       // Arrange
       mockTasks.push(
         {
@@ -824,53 +1016,26 @@ describe('IPC Handlers Integration', () => {
       const result = await invokeHandler('task:list');
 
       // Assert
+      expect(mockDaemonClient.call).toHaveBeenCalledWith('task.list', expect.any(Object));
       expect(result).toHaveLength(2);
     });
 
-    it('task:delete should remove task from history', async () => {
-      // Arrange
-      const taskId = 'task_to_delete';
-      mockTasks.push({
-        id: taskId,
-        prompt: 'Task to delete',
-        status: 'completed',
-        messages: [],
-        createdAt: new Date().toISOString(),
-      });
-
+    it('task:delete should proxy to daemon', async () => {
       // Act
-      await invokeHandler('task:delete', taskId);
+      await invokeHandler('task:delete', 'task_to_delete');
 
-      // Assert
-      const { deleteTask } = await import('@accomplish_ai/agent-core');
-      expect(deleteTask).toHaveBeenCalledWith(taskId);
+      // Assert — proxied to daemon RPC
+      expect(mockDaemonClient.call).toHaveBeenCalledWith('task.delete', {
+        taskId: 'task_to_delete',
+      });
     });
 
-    it('task:clear-history should clear all tasks', async () => {
-      // Arrange
-      mockTasks.push(
-        {
-          id: 'task_1',
-          prompt: 'Task 1',
-          status: 'completed',
-          messages: [],
-          createdAt: new Date().toISOString(),
-        },
-        {
-          id: 'task_2',
-          prompt: 'Task 2',
-          status: 'completed',
-          messages: [],
-          createdAt: new Date().toISOString(),
-        },
-      );
-
+    it('task:clear-history should proxy to daemon', async () => {
       // Act
       await invokeHandler('task:clear-history');
 
-      // Assert
-      const { clearHistory } = await import('@accomplish_ai/agent-core');
-      expect(clearHistory).toHaveBeenCalled();
+      // Assert — proxied to daemon RPC
+      expect(mockDaemonClient.call).toHaveBeenCalledWith('task.clearHistory');
     });
   });
 
@@ -937,89 +1102,49 @@ describe('IPC Handlers Integration', () => {
       registerIPCHandlers();
     });
 
-    it('permission:respond should send response for active task', async () => {
+    it('permission:respond should proxy to daemon', async () => {
       // Arrange
-      const taskId = 'task_active';
-      mockTaskManager.hasActiveTask.mockReturnValue(true);
+      const response = {
+        requestId: 'req_123',
+        taskId: 'task_active',
+        decision: 'allow',
+      };
 
       // Act
-      await invokeHandler('permission:respond', {
-        requestId: 'req_123',
-        taskId,
-        decision: 'allow',
-      });
+      await invokeHandler('permission:respond', response);
 
-      // Assert
-      expect(mockTaskManager.sendResponse).toHaveBeenCalledWith(taskId, 'yes');
+      // Assert — proxied to daemon RPC
+      expect(mockDaemonClient.call).toHaveBeenCalledWith('permission.respond', response);
     });
 
-    it('permission:respond should send custom message when provided', async () => {
+    it('permission:respond should proxy deny to daemon', async () => {
       // Arrange
-      const taskId = 'task_active';
-      mockTaskManager.hasActiveTask.mockReturnValue(true);
-
-      // Act
-      await invokeHandler('permission:respond', {
+      const response = {
         requestId: 'req_123',
-        taskId,
-        decision: 'allow',
-        message: 'proceed with caution',
-      });
-
-      // Assert
-      expect(mockTaskManager.sendResponse).toHaveBeenCalledWith(taskId, 'proceed with caution');
-    });
-
-    it('permission:respond should send "no" for denied decisions', async () => {
-      // Arrange
-      const taskId = 'task_active';
-      mockTaskManager.hasActiveTask.mockReturnValue(true);
-
-      // Act
-      await invokeHandler('permission:respond', {
-        requestId: 'req_123',
-        taskId,
+        taskId: 'task_active',
         decision: 'deny',
-      });
-
-      // Assert
-      expect(mockTaskManager.sendResponse).toHaveBeenCalledWith(taskId, 'no');
-    });
-
-    it('permission:respond should resolve file permission requests', async () => {
-      // Arrange
-      const requestId = 'filereq_123_abc';
-      const taskId = 'task_active';
-
-      // Simulate pending file permission
-      mockPendingPermissions.set(requestId, { resolve: vi.fn() });
+      };
 
       // Act
-      await invokeHandler('permission:respond', {
-        requestId,
-        taskId,
-        decision: 'allow',
-      });
+      await invokeHandler('permission:respond', response);
 
       // Assert
-      const { resolvePermission } = await import('@main/permission-api');
-      expect(resolvePermission).toHaveBeenCalledWith(requestId, true);
+      expect(mockDaemonClient.call).toHaveBeenCalledWith('permission.respond', response);
     });
 
-    it('permission:respond should skip response for inactive task', async () => {
+    it('permission:respond should proxy file permission to daemon', async () => {
       // Arrange
-      const taskId = 'task_inactive';
-      mockTaskManager.hasActiveTask.mockReturnValue(false);
+      const response = {
+        requestId: 'filereq_123_abc',
+        taskId: 'task_active',
+        decision: 'allow',
+      };
 
       // Act
-      await invokeHandler('permission:respond', {
-        requestId: 'req_123',
-        taskId,
-        decision: 'allow',
-      });
+      await invokeHandler('permission:respond', response);
 
-      // Assert
-      expect(mockTaskManager.sendResponse).not.toHaveBeenCalled();
+      // Assert — daemon handles file permission resolution
+      expect(mockDaemonClient.call).toHaveBeenCalledWith('permission.respond', response);
     });
   });
 
@@ -1213,29 +1338,21 @@ describe('IPC Handlers Integration', () => {
       registerIPCHandlers();
     });
 
-    it('session:resume should start a new task with session ID', async () => {
+    it('session:resume should proxy to daemon with session ID', async () => {
       // Arrange
       const sessionId = 'session_123';
       const prompt = 'Continue with the task';
-      mockTaskManager.startTask.mockResolvedValue({
-        id: 'task_resumed',
-        prompt,
-        status: 'running',
-        messages: [],
-        createdAt: new Date().toISOString(),
-      });
 
       // Act
       const result = await invokeHandler('session:resume', sessionId, prompt);
 
-      // Assert
-      expect(mockTaskManager.startTask).toHaveBeenCalledWith(
-        expect.stringMatching(/^task_/),
+      // Assert — proxied to daemon RPC
+      expect(mockDaemonClient.call).toHaveBeenCalledWith(
+        'session.resume',
         expect.objectContaining({
-          prompt,
           sessionId,
+          prompt,
         }),
-        expect.any(Object),
       );
       expect(result).toEqual(
         expect.objectContaining({
@@ -1245,31 +1362,23 @@ describe('IPC Handlers Integration', () => {
       );
     });
 
-    it('session:resume should use existing task ID when provided', async () => {
+    it('session:resume should pass existing task ID to daemon', async () => {
       // Arrange
       const sessionId = 'session_123';
       const prompt = 'Continue';
       const existingTaskId = 'task_existing';
-      mockTaskManager.startTask.mockResolvedValue({
-        id: existingTaskId,
-        prompt,
-        status: 'running',
-        messages: [],
-        createdAt: new Date().toISOString(),
-      });
 
       // Act
       await invokeHandler('session:resume', sessionId, prompt, existingTaskId);
 
-      // Assert
-      expect(mockTaskManager.startTask).toHaveBeenCalledWith(
-        existingTaskId,
+      // Assert — existingTaskId passed to daemon RPC
+      expect(mockDaemonClient.call).toHaveBeenCalledWith(
+        'session.resume',
         expect.objectContaining({
-          prompt,
           sessionId,
-          taskId: existingTaskId,
+          prompt,
+          existingTaskId,
         }),
-        expect.any(Object),
       );
     });
 
@@ -1317,154 +1426,108 @@ describe('IPC Handlers Integration', () => {
       vi.useRealTimers();
     });
 
-    it('task:start should initialize permission API on first call', async () => {
+    it('task:start should proxy to daemon and return task', async () => {
       // Arrange
       const config = { prompt: 'Test task prompt' };
-      mockTaskManager.startTask.mockResolvedValue({
-        id: 'task_123',
-        prompt: 'Test task prompt',
-        status: 'running',
-        messages: [],
-        createdAt: new Date().toISOString(),
-      });
 
       // Act
-      await invokeHandler('task:start', config);
+      const result = await invokeHandler('task:start', config);
 
-      // Assert
-      const { initPermissionApi, startPermissionApiServer } = await import('@main/permission-api');
-      expect(initPermissionApi).toHaveBeenCalled();
-      expect(startPermissionApiServer).toHaveBeenCalled();
+      // Assert — proxied to daemon RPC
+      expect(mockDaemonClient.call).toHaveBeenCalledWith(
+        'task.start',
+        expect.objectContaining({ prompt: 'Test task prompt' }),
+      );
+      expect(result).toEqual(
+        expect.objectContaining({ prompt: 'Test task prompt', status: 'running' }),
+      );
     });
 
-    it('task:start should only initialize permission API once', async () => {
-      // Arrange
-      const config = { prompt: 'Test task' };
-      mockTaskManager.startTask.mockResolvedValue({
-        id: 'task_1',
-        prompt: 'Test task',
-        status: 'running',
-        messages: [],
-        createdAt: new Date().toISOString(),
-      });
-
-      // Act - start two tasks
-      await invokeHandler('task:start', config);
+    it('task:start should call daemon for each invocation', async () => {
+      // Arrange & Act - start two tasks
+      await invokeHandler('task:start', { prompt: 'First task' });
       await invokeHandler('task:start', { prompt: 'Second task' });
 
-      // Assert - should only be called once
-      const { initPermissionApi } = await import('@main/permission-api');
-      expect(initPermissionApi).toHaveBeenCalledTimes(1);
+      // Assert — daemon called twice
+      expect(mockDaemonClient.call).toHaveBeenCalledTimes(2);
+      expect(mockDaemonClient.call).toHaveBeenNthCalledWith(
+        1,
+        'task.start',
+        expect.objectContaining({ prompt: 'First task' }),
+      );
+      expect(mockDaemonClient.call).toHaveBeenNthCalledWith(
+        2,
+        'task.start',
+        expect.objectContaining({ prompt: 'Second task' }),
+      );
     });
 
-    it('task:start should create initial user message', async () => {
+    it('task:start should return daemon response directly', async () => {
       // Arrange
       const config = { prompt: 'My test prompt' };
-      mockTaskManager.startTask.mockResolvedValue({
-        id: 'task_msg',
-        prompt: 'My test prompt',
-        status: 'running',
-        messages: [],
-        createdAt: new Date().toISOString(),
-      });
 
       // Act
       const result = (await invokeHandler('task:start', config)) as {
         id: string;
-        messages: Array<{ type: string; content: string }>;
+        prompt: string;
+        status: string;
       };
 
-      // Assert
-      expect(result.messages).toHaveLength(1);
-      expect(result.messages[0].type).toBe('user');
-      expect(result.messages[0].content).toBe('My test prompt');
+      // Assert — result comes from daemon mock
+      expect(result.prompt).toBe('My test prompt');
+      expect(result.status).toBe('running');
     });
 
-    it('task:start should save task to history', async () => {
+    it('task:start should proxy to daemon without calling storage directly', async () => {
       // Arrange
       const config = { prompt: 'Save me' };
-      mockTaskManager.startTask.mockResolvedValue({
-        id: 'task_save',
-        prompt: 'Save me',
-        status: 'running',
-        messages: [],
-        createdAt: new Date().toISOString(),
-      });
 
       // Act
       await invokeHandler('task:start', config);
 
-      // Assert
+      // Assert — storage is NOT called directly; daemon handles persistence
       const { saveTask } = await import('@accomplish_ai/agent-core');
-      expect(saveTask).toHaveBeenCalled();
+      expect(saveTask).not.toHaveBeenCalled();
+      expect(mockDaemonClient.call).toHaveBeenCalledWith(
+        'task.start',
+        expect.objectContaining({ prompt: 'Save me' }),
+      );
     });
 
-    it('task:start should validate all optional config fields', async () => {
+    it('task:start should pass prompt and workingDirectory to daemon', async () => {
       // Arrange
       const config = {
         prompt: 'Full config test',
-        taskId: 'custom_task_id',
-        sessionId: 'custom_session',
         workingDirectory: '/some/path',
-        allowedTools: ['tool1', 'tool2', 123, null], // Should filter non-strings
-        systemPromptAppend: 'Additional instructions',
-        outputSchema: { type: 'object' },
       };
-      mockTaskManager.startTask.mockResolvedValue({
-        id: 'task_full',
-        prompt: 'Full config test',
-        status: 'running',
-        messages: [],
-        createdAt: new Date().toISOString(),
-      });
 
       // Act
-      const _result = await invokeHandler('task:start', config);
+      await invokeHandler('task:start', config);
 
-      // Assert
-      expect(mockTaskManager.startTask).toHaveBeenCalledWith(
-        expect.any(String),
+      // Assert — config fields are forwarded to daemon
+      expect(mockDaemonClient.call).toHaveBeenCalledWith(
+        'task.start',
         expect.objectContaining({
           prompt: 'Full config test',
-          taskId: 'custom_task_id',
-          sessionId: 'custom_session',
           workingDirectory: '/some/path',
-          allowedTools: ['tool1', 'tool2'], // Non-strings filtered
-          systemPromptAppend: 'Additional instructions',
-          outputSchema: { type: 'object' },
         }),
-        expect.any(Object),
       );
     });
 
-    it('task:start should truncate allowedTools array to 20 items', async () => {
+    it('task:start should generate a taskId and pass it to daemon', async () => {
       // Arrange
-      const manyTools = Array.from({ length: 30 }, (_, i) => `tool${i}`);
-      const config = {
-        prompt: 'Many tools test',
-        allowedTools: manyTools,
-      };
-      mockTaskManager.startTask.mockResolvedValue({
-        id: 'task_tools',
-        prompt: 'Many tools test',
-        status: 'running',
-        messages: [],
-        createdAt: new Date().toISOString(),
-      });
+      const config = { prompt: 'Tools test' };
 
       // Act
       await invokeHandler('task:start', config);
 
-      // Assert
-      expect(mockTaskManager.startTask).toHaveBeenCalledWith(
-        expect.any(String),
+      // Assert — a taskId is generated and sent to daemon
+      expect(mockDaemonClient.call).toHaveBeenCalledWith(
+        'task.start',
         expect.objectContaining({
-          allowedTools: expect.any(Array),
+          taskId: expect.stringMatching(/^task_/),
         }),
-        expect.any(Object),
       );
-      const callArgs = mockTaskManager.startTask.mock.calls[0][1];
-      expect(callArgs.allowedTools.length).toBe(20);
     });
 
     it('task:cancel should do nothing when taskId is undefined', async () => {
@@ -1501,76 +1564,63 @@ describe('IPC Handlers Integration', () => {
       registerIPCHandlers();
     });
 
-    it('session:resume should add user message to existing task', async () => {
+    it('session:resume should proxy to daemon with existing task ID', async () => {
       // Arrange
       const sessionId = 'session_existing';
       const prompt = 'Follow-up message';
       const existingTaskId = 'task_existing';
 
-      mockTaskManager.startTask.mockResolvedValue({
-        id: existingTaskId,
-        prompt,
-        status: 'running',
-        messages: [],
-        createdAt: new Date().toISOString(),
-      });
-
       // Act
       await invokeHandler('session:resume', sessionId, prompt, existingTaskId);
 
-      // Assert
-      const { addTaskMessage } = await import('@accomplish_ai/agent-core');
-      expect(addTaskMessage).toHaveBeenCalledWith(
-        existingTaskId,
+      // Assert — proxied to daemon RPC with all params
+      expect(mockDaemonClient.call).toHaveBeenCalledWith(
+        'session.resume',
         expect.objectContaining({
-          type: 'user',
-          content: prompt,
+          sessionId: 'session_existing',
+          prompt: 'Follow-up message',
+          existingTaskId: 'task_existing',
         }),
       );
     });
 
-    it('session:resume should update task status in history', async () => {
+    it('session:resume should return task from daemon', async () => {
       // Arrange
       const sessionId = 'session_status';
       const prompt = 'Status update test';
       const existingTaskId = 'task_status';
 
-      mockTaskManager.startTask.mockResolvedValue({
-        id: existingTaskId,
-        prompt,
-        status: 'running',
-        messages: [],
-        createdAt: new Date().toISOString(),
-      });
-
       // Act
-      await invokeHandler('session:resume', sessionId, prompt, existingTaskId);
+      const result = (await invokeHandler('session:resume', sessionId, prompt, existingTaskId)) as {
+        id: string;
+        status: string;
+      };
 
-      // Assert
+      // Assert — daemon returns the task; storage is NOT called directly
+      expect(result).toEqual(expect.objectContaining({ id: existingTaskId, status: 'running' }));
       const { updateTaskStatus } = await import('@accomplish_ai/agent-core');
-      expect(updateTaskStatus).toHaveBeenCalledWith(existingTaskId, 'running', expect.any(String));
+      expect(updateTaskStatus).not.toHaveBeenCalled();
     });
 
-    it('session:resume should not add message when no existing task ID', async () => {
+    it('session:resume should proxy to daemon without existing task ID', async () => {
       // Arrange
       const sessionId = 'session_new';
       const prompt = 'New session';
 
-      mockTaskManager.startTask.mockResolvedValue({
-        id: 'task_new',
-        prompt,
-        status: 'running',
-        messages: [],
-        createdAt: new Date().toISOString(),
-      });
-
       // Act
       await invokeHandler('session:resume', sessionId, prompt);
 
-      // Assert
+      // Assert — proxied without existingTaskId
+      expect(mockDaemonClient.call).toHaveBeenCalledWith(
+        'session.resume',
+        expect.objectContaining({
+          sessionId: 'session_new',
+          prompt: 'New session',
+        }),
+      );
+      // Storage not called directly
       const { addTaskMessage } = await import('@accomplish_ai/agent-core');
-      // Should not be called for new tasks
-      expect(addTaskMessage).not.toHaveBeenCalledWith(undefined, expect.anything());
+      expect(addTaskMessage).not.toHaveBeenCalled();
     });
   });
 
@@ -1579,43 +1629,35 @@ describe('IPC Handlers Integration', () => {
       registerIPCHandlers();
     });
 
-    it('permission:respond should use selectedOptions when provided', async () => {
+    it('permission:respond should proxy to daemon with selectedOptions', async () => {
       // Arrange
-      const taskId = 'task_options';
-      mockTaskManager.hasActiveTask.mockReturnValue(true);
-
-      // Act
-      await invokeHandler('permission:respond', {
+      const response = {
         requestId: 'req_456',
-        taskId,
+        taskId: 'task_options',
         decision: 'allow',
         selectedOptions: ['option1', 'option2', 'option3'],
-      });
-
-      // Assert
-      expect(mockTaskManager.sendResponse).toHaveBeenCalledWith(
-        taskId,
-        'option1, option2, option3',
-      );
-    });
-
-    it('permission:respond should log when file permission not found', async () => {
-      // Arrange
-      const taskId = 'task_notfound';
-      mockTaskManager.hasActiveTask.mockReturnValue(false);
-      // File permission request that is not in pending
-      const consoleSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      };
 
       // Act
-      await invokeHandler('permission:respond', {
-        requestId: 'filereq_notfound',
-        taskId,
-        decision: 'allow',
-      });
+      await invokeHandler('permission:respond', response);
 
-      // Assert
-      expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining('File permission request'));
-      consoleSpy.mockRestore();
+      // Assert — proxied to daemon RPC
+      expect(mockDaemonClient.call).toHaveBeenCalledWith('permission.respond', response);
+    });
+
+    it('permission:respond should proxy to daemon for file permission requests', async () => {
+      // Arrange
+      const response = {
+        requestId: 'filereq_notfound',
+        taskId: 'task_notfound',
+        decision: 'allow',
+      };
+
+      // Act
+      await invokeHandler('permission:respond', response);
+
+      // Assert — proxied to daemon; no local logging
+      expect(mockDaemonClient.call).toHaveBeenCalledWith('permission.respond', response);
     });
   });
 
@@ -2066,4 +2108,345 @@ describe('IPC Handlers Integration', () => {
   // The callback logic is exercised through the task lifecycle tests above.
   // The utility functions (extractScreenshots, sanitizeToolOutput)
   // are tested in handlers-utils.unit.test.ts as pure function tests.
+
+  describe('Favorites Handlers', () => {
+    beforeEach(() => {
+      vi.clearAllMocks();
+      mockedIpcMain._clear();
+      registerIPCHandlers();
+    });
+
+    it('favorites:add should add a completed task to favorites', async () => {
+      const taskId = 'task_fav_add';
+      mockTasks.push({
+        id: taskId,
+        prompt: 'Complete me',
+        summary: 'Done',
+        status: 'completed',
+        messages: [],
+        createdAt: new Date().toISOString(),
+      });
+
+      await invokeHandler('favorites:add', taskId);
+
+      const { addFavorite } = await import('@accomplish_ai/agent-core');
+      expect(addFavorite).toHaveBeenCalledWith(taskId, 'Complete me', 'Done');
+    });
+
+    it('favorites:add should add an interrupted task to favorites', async () => {
+      const taskId = 'task_fav_interrupted';
+      mockTasks.push({
+        id: taskId,
+        prompt: 'Resume later',
+        summary: 'WIP',
+        status: 'interrupted',
+        messages: [],
+        createdAt: new Date().toISOString(),
+      });
+
+      await invokeHandler('favorites:add', taskId);
+
+      const { addFavorite } = await import('@accomplish_ai/agent-core');
+      expect(addFavorite).toHaveBeenCalledWith(taskId, 'Resume later', 'WIP');
+    });
+
+    it('favorites:add should reject when task not found', async () => {
+      await expect(invokeHandler('favorites:add', 'task_nonexistent')).rejects.toThrow(
+        'Favorite failed: task not found (taskId: task_nonexistent)',
+      );
+      const { addFavorite } = await import('@accomplish_ai/agent-core');
+      expect(addFavorite).not.toHaveBeenCalled();
+    });
+
+    it('favorites:add should reject when task status is not completed or interrupted', async () => {
+      const taskId = 'task_running';
+      mockTasks.push({
+        id: taskId,
+        prompt: 'Running',
+        status: 'running',
+        messages: [],
+        createdAt: new Date().toISOString(),
+      });
+
+      await expect(invokeHandler('favorites:add', taskId)).rejects.toThrow(
+        'Favorite failed: invalid status (taskId: task_running, status: running)',
+      );
+      const { addFavorite } = await import('@accomplish_ai/agent-core');
+      expect(addFavorite).not.toHaveBeenCalled();
+    });
+
+    it('favorites:remove should remove task from favorites', async () => {
+      await invokeHandler('favorites:remove', 'task_to_unfav');
+      const { removeFavorite } = await import('@accomplish_ai/agent-core');
+      expect(removeFavorite).toHaveBeenCalledWith('task_to_unfav');
+    });
+
+    it('favorites:list should return favorites list', async () => {
+      const result = await invokeHandler('favorites:list');
+      const { getFavorites } = await import('@accomplish_ai/agent-core');
+      expect(getFavorites).toHaveBeenCalled();
+      expect(Array.isArray(result)).toBe(true);
+    });
+  });
+
+  describe('Debug Bug Report Handlers', () => {
+    beforeEach(() => {
+      vi.clearAllMocks();
+      mockedIpcMain._clear();
+
+      // Reset BrowserWindow mock to include capturePage and executeJavaScript
+      (_BrowserWindow.fromWebContents as Mock).mockReturnValue({
+        id: 1,
+        isDestroyed: vi.fn(() => false),
+        webContents: {
+          send: vi.fn(),
+          isDestroyed: vi.fn(() => false),
+          capturePage: vi.fn(() =>
+            Promise.resolve({
+              toPNG: () => Buffer.from('fake-png-data'),
+              getSize: () => ({ width: 1920, height: 1080 }),
+            }),
+          ),
+          executeJavaScript: vi.fn(() => Promise.resolve('{"tag":"body","children":[]}')),
+        },
+      });
+      (_BrowserWindow.getFocusedWindow as Mock).mockReturnValue({
+        id: 1,
+        isDestroyed: () => false,
+      });
+      (_BrowserWindow.getAllWindows as Mock).mockReturnValue([
+        { id: 1, webContents: { send: vi.fn() } },
+      ]);
+
+      // Reset dialog mock
+      (dialog.showSaveDialog as Mock).mockResolvedValue({
+        canceled: false,
+        filePath: '/tmp/bug-report.json',
+      });
+
+      // Enable debug mode for all debug handler tests
+      mockDebugMode = true;
+
+      // Reset fs mocks
+      (fs.writeFileSync as Mock).mockReset();
+      (fs.promises.writeFile as unknown as Mock).mockReset();
+      (fs.promises.writeFile as unknown as Mock).mockResolvedValue(undefined);
+      (fs.promises.access as unknown as Mock).mockReset();
+      (fs.promises.access as unknown as Mock).mockRejectedValue(
+        Object.assign(new Error('ENOENT'), { code: 'ENOENT' }),
+      );
+
+      registerIPCHandlers();
+    });
+
+    it('should register all three debug handlers', () => {
+      const handlers = mockedIpcMain._getHandlers();
+      expect(handlers.has('debug:capture-screenshot')).toBe(true);
+      expect(handlers.has('debug:capture-axtree')).toBe(true);
+      expect(handlers.has('debug:generate-bug-report')).toBe(true);
+    });
+
+    it('debug:capture-screenshot should return base64 PNG data', async () => {
+      const result = (await invokeHandler('debug:capture-screenshot')) as {
+        success: boolean;
+        data: string;
+        width: number;
+        height: number;
+      };
+
+      expect(result.success).toBe(true);
+      expect(result.data).toBe(Buffer.from('fake-png-data').toString('base64'));
+      expect(result.width).toBe(1920);
+      expect(result.height).toBe(1080);
+    });
+
+    it('debug:capture-screenshot should handle errors gracefully', async () => {
+      (_BrowserWindow.fromWebContents as Mock).mockReturnValue({
+        id: 1,
+        isDestroyed: vi.fn(() => false),
+        webContents: {
+          send: vi.fn(),
+          isDestroyed: vi.fn(() => false),
+          capturePage: vi.fn(() => Promise.reject(new Error('Capture failed'))),
+          executeJavaScript: vi.fn(),
+        },
+      });
+
+      const result = (await invokeHandler('debug:capture-screenshot')) as {
+        success: boolean;
+        error: string;
+      };
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Capture failed');
+    });
+
+    it('debug:capture-axtree should return JSON string', async () => {
+      const result = (await invokeHandler('debug:capture-axtree')) as {
+        success: boolean;
+        data: string;
+      };
+
+      expect(result.success).toBe(true);
+      expect(result.data).toBe('{"tag":"body","children":[]}');
+    });
+
+    it('debug:capture-axtree should handle errors gracefully', async () => {
+      (_BrowserWindow.fromWebContents as Mock).mockReturnValue({
+        id: 1,
+        isDestroyed: vi.fn(() => false),
+        webContents: {
+          send: vi.fn(),
+          isDestroyed: vi.fn(() => false),
+          capturePage: vi.fn(),
+          executeJavaScript: vi.fn(() => Promise.reject(new Error('Script execution failed'))),
+        },
+      });
+
+      const result = (await invokeHandler('debug:capture-axtree')) as {
+        success: boolean;
+        error: string;
+      };
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Script execution failed');
+    });
+
+    it('debug:generate-bug-report should save report via dialog and return success', async () => {
+      const reportData = {
+        taskId: 'task_123',
+        taskPrompt: 'Test prompt',
+        taskStatus: 'completed',
+        messages: [{ type: 'user', content: 'hello' }],
+        debugLogs: [{ type: 'info', message: 'log entry' }],
+      };
+
+      const result = (await invokeHandler('debug:generate-bug-report', reportData)) as {
+        success: boolean;
+        path: string;
+      };
+
+      expect(result.success).toBe(true);
+      expect(result.path).toBe('/tmp/bug-report.json');
+      expect(dialog.showSaveDialog).toHaveBeenCalled();
+      expect(fs.promises.writeFile).toHaveBeenCalledTimes(1);
+
+      const writtenContent = JSON.parse(
+        (fs.promises.writeFile as unknown as Mock).mock.calls[0][1] as string,
+      ) as { task: { id: string; prompt: string }; hasScreenshot: boolean };
+      expect(writtenContent.task.id).toBe('task_123');
+      expect(writtenContent.task.prompt).toBe('Test prompt');
+      expect(writtenContent.hasScreenshot).toBe(false);
+    });
+
+    it('debug:generate-bug-report should handle dialog cancellation', async () => {
+      (dialog.showSaveDialog as Mock).mockResolvedValue({
+        canceled: true,
+        filePath: undefined,
+      });
+
+      const result = (await invokeHandler('debug:generate-bug-report', {})) as {
+        success: boolean;
+        reason: string;
+      };
+
+      expect(result.success).toBe(false);
+      expect(result.reason).toBe('cancelled');
+      expect(fs.promises.writeFile).not.toHaveBeenCalled();
+    });
+
+    it('debug:generate-bug-report should handle write errors', async () => {
+      (fs.promises.writeFile as unknown as Mock).mockRejectedValueOnce(
+        new Error('Permission denied'),
+      );
+
+      const result = (await invokeHandler('debug:generate-bug-report', {
+        taskId: 'task_err',
+      })) as {
+        success: boolean;
+        error: string;
+      };
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Permission denied');
+    });
+
+    it('debug:generate-bug-report should save screenshot file when provided', async () => {
+      const pngMagic = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+      const screenshotBase64 = Buffer.concat([pngMagic, Buffer.from('fake-png-data')]).toString(
+        'base64',
+      );
+      const reportData = {
+        taskId: 'task_with_screenshot',
+        taskPrompt: 'Screenshot test',
+        taskStatus: 'completed',
+        screenshot: screenshotBase64,
+      };
+
+      const result = (await invokeHandler('debug:generate-bug-report', reportData)) as {
+        success: boolean;
+        path: string;
+      };
+
+      expect(result.success).toBe(true);
+      // fs.promises.writeFile is used (not writeFileSync)
+      expect(fs.promises.writeFile).toHaveBeenCalledTimes(2);
+
+      // First call: PNG screenshot (written before JSON so hasScreenshot is accurate)
+      // Second call: JSON report
+      const calls = (fs.promises.writeFile as unknown as Mock).mock.calls;
+      const jsonCall = calls.find((c: unknown[]) => typeof c[1] === 'string') as
+        | [string, string]
+        | undefined;
+      const pngCall = calls.find((c: unknown[]) => Buffer.isBuffer(c[1])) as
+        | [string, Buffer]
+        | undefined;
+
+      expect(jsonCall).toBeDefined();
+      const jsonContent = JSON.parse(jsonCall![1]) as { hasScreenshot: boolean };
+      expect(jsonContent.hasScreenshot).toBe(true);
+
+      expect(pngCall).toBeDefined();
+      expect(pngCall![0]).toContain('bug-report');
+      expect(Buffer.isBuffer(pngCall![1])).toBe(true);
+    });
+
+    it('debug:capture-screenshot should return error when no window found', async () => {
+      (_BrowserWindow.fromWebContents as Mock).mockReturnValue(null);
+
+      const result = (await invokeHandler('debug:capture-screenshot')) as {
+        success: boolean;
+        error: string;
+      };
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Untrusted window');
+    });
+
+    it('debug:capture-axtree should return error when no window found', async () => {
+      (_BrowserWindow.fromWebContents as Mock).mockReturnValue(null);
+
+      const result = (await invokeHandler('debug:capture-axtree')) as {
+        success: boolean;
+        error: string;
+      };
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Untrusted window');
+    });
+
+    it('debug:generate-bug-report should return error when no window found', async () => {
+      (_BrowserWindow.fromWebContents as Mock).mockReturnValue(null);
+
+      const result = (await invokeHandler('debug:generate-bug-report', {
+        taskId: 'test',
+      })) as {
+        success: boolean;
+        error: string;
+      };
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Untrusted window');
+    });
+  });
 });

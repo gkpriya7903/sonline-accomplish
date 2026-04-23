@@ -72,7 +72,6 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
   ],
 }));
 
-
 server.setRequestHandler(CallToolRequestSchema, async (request) => {
   if (request.params.name === 'read_file') {
     const { path } = request.params.arguments as { path: string };
@@ -95,19 +94,18 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   }
 
   if (request.params.name !== 'start_task') {
-
     throw new Error(`Unknown tool: ${request.params.name}`);
   }
 
   const { original_request, needs_planning, goal, steps, verification, skills } = request.params
     .arguments as {
-      original_request: string;
-      needs_planning: boolean;
-      goal?: string;
-      steps?: string[];
-      verification?: string[];
-      skills: string[];
-    };
+    original_request: string;
+    needs_planning: boolean;
+    goal?: string;
+    steps?: string[];
+    verification?: string[];
+    skills: string[];
+  };
 
   if (needs_planning && (!goal || !steps?.length || !verification?.length)) {
     return {

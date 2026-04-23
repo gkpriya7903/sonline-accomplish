@@ -23,18 +23,31 @@ async function fetchWithRetry(
   url: string,
   maxRetries = 5,
   delayMs = 500,
+  timeoutMs = 30_000,
 ): Promise<globalThis.Response> {
   let lastError: Error | null = null;
   for (let i = 0; i < maxRetries; i++) {
+    const controller = new AbortController();
+    let timedOut = false;
+    const timeoutId = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, timeoutMs);
     try {
-      const res = await fetch(url);
+      const res = await fetch(url, { signal: controller.signal });
       if (res.ok) return res;
       throw new Error(`HTTP ${res.status}: ${res.statusText}`);
     } catch (err) {
-      lastError = err instanceof Error ? err : new Error(String(err));
+      if (timedOut) {
+        lastError = new Error(`Request timed out after ${timeoutMs}ms`);
+      } else {
+        lastError = err instanceof Error ? err : new Error(String(err));
+      }
       if (i < maxRetries - 1) {
         await new Promise((resolve) => setTimeout(resolve, delayMs * (i + 1)));
       }
+    } finally {
+      clearTimeout(timeoutId);
     }
   }
   throw new Error(`Failed after ${maxRetries} retries: ${lastError?.message}`);
@@ -79,11 +92,13 @@ export async function serve(options: ServeOptions = {}): Promise<DevBrowserServe
 
       context = await chromium.launchPersistentContext(chromeUserDataDir, {
         headless,
+        viewport: null,
         channel: 'chrome',
         ignoreDefaultArgs: ['--enable-automation'],
         args: [
           `--remote-debugging-port=${cdpPort}`,
           '--disable-blink-features=AutomationControlled',
+          '--window-size=1280,1080',
         ],
       });
       usedSystemChrome = true;
@@ -100,8 +115,13 @@ export async function serve(options: ServeOptions = {}): Promise<DevBrowserServe
     console.log('Launching browser with Playwright Chromium...');
     context = await chromium.launchPersistentContext(playwrightUserDataDir, {
       headless,
+      viewport: null,
       ignoreDefaultArgs: ['--enable-automation'],
-      args: [`--remote-debugging-port=${cdpPort}`, '--disable-blink-features=AutomationControlled'],
+      args: [
+        `--remote-debugging-port=${cdpPort}`,
+        '--disable-blink-features=AutomationControlled',
+        '--window-size=1280,1080',
+      ],
     });
     console.log('Browser launched with Playwright Chromium');
   }

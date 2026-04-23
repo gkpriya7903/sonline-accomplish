@@ -109,7 +109,14 @@ describe('OpenCode CLI Path Module', () => {
       mockApp.isPackaged = true;
       const resourcesPath = '/Applications/Accomplish.app/Contents/Resources';
       (process as NodeJS.Process & { resourcesPath: string }).resourcesPath = resourcesPath;
-      const packageName = process.platform === 'win32' ? 'opencode-windows-x64' : 'opencode-ai';
+      let packageName: string;
+      if (process.platform === 'win32') {
+        packageName = 'opencode-windows-x64';
+      } else if (process.platform === 'linux') {
+        packageName = process.arch === 'arm64' ? 'opencode-linux-arm64' : 'opencode-linux-x64';
+      } else {
+        packageName = 'opencode-ai';
+      }
       const binaryName = process.platform === 'win32' ? 'opencode.exe' : 'opencode';
       const bundledCliPath = path.join(
         resourcesPath,
@@ -130,7 +137,7 @@ describe('OpenCode CLI Path Module', () => {
     });
   });
 
-  describe('isOpenCodeCliAvailable()', () => {
+  describe('isOpenCodeBundled()', () => {
     it('returns true when local workspace CLI is available', async () => {
       const appPath = '/mock/app/path';
       const localCliPath =
@@ -140,15 +147,15 @@ describe('OpenCode CLI Path Module', () => {
       mockApp.getAppPath.mockReturnValue(appPath);
       mockFs.existsSync.mockImplementation((p: string) => p === localCliPath);
 
-      const { isOpenCodeCliAvailable } = await import('@main/opencode/electron-options');
-      expect(isOpenCodeCliAvailable()).toBe(true);
+      const { isOpenCodeBundled } = await import('@main/opencode/electron-options');
+      expect(isOpenCodeBundled()).toBe(true);
     });
 
     it('returns false when no local workspace CLI is available', async () => {
       mockFs.existsSync.mockReturnValue(false);
 
-      const { isOpenCodeCliAvailable } = await import('@main/opencode/electron-options');
-      expect(isOpenCodeCliAvailable()).toBe(false);
+      const { isOpenCodeBundled } = await import('@main/opencode/electron-options');
+      expect(isOpenCodeBundled()).toBe(false);
     });
   });
 });

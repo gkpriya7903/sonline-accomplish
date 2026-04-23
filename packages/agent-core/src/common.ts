@@ -13,6 +13,7 @@ export type {
   TaskConfig,
   Task,
   TaskAttachment,
+  FileAttachmentInfo,
   TaskMessage,
   TaskResult,
   TaskProgress,
@@ -46,6 +47,8 @@ export type {
   LiteLLMModel,
   LiteLLMConfig,
   LMStudioConfig,
+  HuggingFaceLocalModelInfo,
+  HuggingFaceLocalConfig,
 } from './common/types/provider.js';
 export {
   DEFAULT_PROVIDERS,
@@ -53,6 +56,7 @@ export {
   ALLOWED_API_KEY_PROVIDERS,
   STANDARD_VALIDATION_PROVIDERS,
   ZAI_ENDPOINTS,
+  COPILOT_MODELS,
 } from './common/types/provider.js';
 
 // Provider settings types
@@ -69,14 +73,21 @@ export type {
   LiteLLMCredentials,
   ZaiRegion,
   ZaiCredentials,
+  NimCredentials,
   LMStudioCredentials,
   AzureFoundryCredentials,
   OAuthCredentials,
+  CustomCredentials,
   ProviderCredentials,
   ToolSupportStatus,
   ConnectedProvider,
   ProviderSettings,
+  HuggingFaceLocalCredentials,
+  AccomplishAiCredentials,
 } from './common/types/providerSettings.js';
+
+// Gateway types
+export type { CreditUsage } from './common/types/gateway.js';
 export {
   PROVIDER_META,
   DEFAULT_MODELS,
@@ -98,7 +109,6 @@ export type {
   VertexServiceAccountCredentials,
   VertexAdcCredentials,
 } from './common/types/auth.js';
-
 // OpenCode message types
 export type {
   OpenCodeMessage,
@@ -115,7 +125,23 @@ export type {
 // Skills types
 export type { SkillSource, Skill, SkillFrontmatter } from './common/types/skills.js';
 
+// Workspace types
+export type {
+  Workspace,
+  WorkspaceCreateInput,
+  WorkspaceUpdateInput,
+  KnowledgeNote,
+  KnowledgeNoteType,
+  KnowledgeNoteCreateInput,
+  KnowledgeNoteUpdateInput,
+} from './common/types/workspace.js';
+
 // Connector types
+export {
+  OAuthProviderId,
+  getOAuthProviderDisplayName,
+  isOAuthProviderId,
+} from './common/types/connector.js';
 export type {
   ConnectorStatus,
   OAuthTokens,
@@ -123,6 +149,45 @@ export type {
   OAuthClientRegistration,
   McpConnector,
 } from './common/types/connector.js';
+
+// Cloud browser types
+export type {
+  CloudBrowserProvider,
+  CloudBrowserProviderConfig,
+  CloudBrowserConfig,
+} from './common/types/cloud-browser.js';
+
+// Messaging integration types (ENG-684)
+export type {
+  MessagingPlatform,
+  MessagingProviderId,
+  MessagingConnectionStatus,
+  MessagingIntegrationConfig,
+  MessagingConfig,
+  MessagingQRCode,
+  IncomingMessage,
+  ChannelAdapter,
+} from './common/types/messaging.js';
+
+// Scheduler types
+export type { ScheduledTask } from './common/types/daemon.js';
+
+// Desktop control types
+export type {
+  DesktopActionType,
+  DesktopActionRequest,
+  DesktopActionResult,
+  BlocklistEntry,
+  DesktopControlConfig,
+  DesktopPermissionRequestData,
+  WindowInfo,
+  ScreenshotResult,
+  ScrollDirection,
+  MouseButton,
+  ServeOptions as DesktopServeOptions,
+  DesktopControlServer,
+} from './common/types/desktop.js';
+export { DESKTOP_ACTION_TYPES } from './common/types/desktop.js';
 
 // Other types
 export type { TodoItem } from './common/types/todo.js';
@@ -137,6 +202,7 @@ export {
   PERMISSION_API_PORT,
   QUESTION_API_PORT,
   PERMISSION_REQUEST_TIMEOUT_MS,
+  CONNECTOR_AUTH_REQUIRED_MARKER,
   LOG_MAX_FILE_SIZE_BYTES,
   LOG_RETENTION_DAYS,
   LOG_BUFFER_FLUSH_INTERVAL_MS,

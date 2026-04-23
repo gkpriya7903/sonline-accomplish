@@ -3,17 +3,29 @@ import path from 'path';
 import {
   generateConfig,
   ACCOMPLISH_AGENT_NAME,
-  buildProviderConfigs,
+  resolveTaskConfig,
   syncApiKeysToOpenCodeAuth as coreSyncApiKeysToOpenCodeAuth,
   getOpenCodeAuthPath,
-  isTokenExpired,
-  refreshAccessToken,
+  PERMISSION_API_PORT,
+  QUESTION_API_PORT,
 } from '@accomplish_ai/agent-core';
 import { getApiKey, getAllApiKeys } from '../store/secureStorage';
 import { getStorage } from '../store/storage';
 import { getBundledNodePaths } from '../utils/bundled-node';
 import { skillsManager } from '../skills';
-import { PERMISSION_API_PORT, QUESTION_API_PORT } from '@accomplish_ai/agent-core';
+import { getLogCollector } from '../logging';
+import * as workspaceManager from '../store/workspaceManager';
+
+function logOC(level: 'INFO' | 'WARN' | 'ERROR', msg: string, data?: Record<string, unknown>) {
+  try {
+    const l = getLogCollector();
+    if (l?.log) {
+      l.log(level, 'opencode', msg, data);
+    }
+  } catch (_e) {
+    /* best-effort logging */
+  }
+}
 
 export { ACCOMPLISH_AGENT_NAME };
 
@@ -44,6 +56,10 @@ export function getOpenCodeConfigDir(): string {
 /**
  * Generates the OpenCode configuration file.
  *
+ * Uses the shared resolveTaskConfig() helper (the "one brain") for config
+ * assembly. This ensures desktop and daemon use identical resolution logic
+ * for skills, connectors, cloud browser, and workspace knowledge notes.
+ *
  * @param azureFoundryToken - Optional Azure Foundry token for Entra ID auth
  * @returns Path to the generated config file
  */
@@ -52,8 +68,8 @@ export async function generateOpenCodeConfig(azureFoundryToken?: string): Promis
   const userDataPath = app.getPath('userData');
   const bundledNodeBinPath = getBundledNodePaths()?.binDir;
 
-  console.log('[OpenCode Config] MCP tools path:', mcpToolsPath);
-  console.log('[OpenCode Config] User data path:', userDataPath);
+  logOC('INFO', `[OpenCode Config] MCP tools path: ${mcpToolsPath}`);
+  logOC('INFO', `[OpenCode Config] User data path: ${userDataPath}`);
   if (!bundledNodeBinPath) {
     throw new Error(
       '[OpenCode Config] Bundled Node.js path is missing. ' +
@@ -61,99 +77,40 @@ export async function generateOpenCodeConfig(azureFoundryToken?: string): Promis
     );
   }
 
-  // Use the extracted buildProviderConfigs from core package
-  const { providerConfigs, enabledProviders, modelOverride } = await buildProviderConfigs({
-    getApiKey,
-    azureFoundryToken,
-  });
-
-  // Inject store:false for OpenAI to prevent 403 errors
-  // with project-scoped keys (sk-proj-...) that lack /v1/chat/completions storage permission
-  const openAiApiKey = getApiKey('openai');
-  if (openAiApiKey) {
-    const existingOpenAi = providerConfigs.find((p) => p.id === 'openai');
-    if (existingOpenAi) {
-      existingOpenAi.options.store = false;
-    } else {
-      providerConfigs.push({
-        id: 'openai',
-        options: { store: false },
-      });
-    }
-  }
-
+  // Resolve enabled skills via SkillsManager (desktop-specific wrapper)
   const enabledSkills = await skillsManager.getEnabled();
 
-  // Fetch enabled connectors with valid tokens
-  const storage = getStorage();
-  const enabledConnectors = storage.getEnabledConnectors();
-  const connectors: Array<{ id: string; name: string; url: string; accessToken: string }> = [];
+  // Resolve active workspace ID (desktop-specific workspace manager)
+  const activeWorkspaceId = workspaceManager.getActiveWorkspace();
 
-  for (const connector of enabledConnectors) {
-    if (connector.status !== 'connected') continue;
-
-    let tokens = storage.getConnectorTokens(connector.id);
-    if (!tokens?.accessToken) {
-      console.warn(`[Connectors] Missing access token for ${connector.name}`);
-      storage.setConnectorStatus(connector.id, 'error');
-      continue;
-    }
-
-    // Refresh token if expired
-    if (isTokenExpired(tokens)) {
-      if (tokens.refreshToken && connector.oauthMetadata && connector.clientRegistration) {
-        try {
-          tokens = await refreshAccessToken({
-            tokenEndpoint: connector.oauthMetadata.tokenEndpoint,
-            refreshToken: tokens.refreshToken,
-            clientId: connector.clientRegistration.clientId,
-            clientSecret: connector.clientRegistration.clientSecret,
-          });
-          storage.storeConnectorTokens(connector.id, tokens);
-        } catch (err) {
-          console.warn(`[Connectors] Token refresh failed for ${connector.name}:`, err);
-          storage.setConnectorStatus(connector.id, 'error');
-          continue;
-        }
-      } else {
-        console.warn(
-          `[Connectors] Access token expired for ${connector.name} and cannot be refreshed`,
-        );
-        storage.setConnectorStatus(connector.id, 'error');
-        continue;
-      }
-    }
-
-    connectors.push({
-      id: connector.id,
-      name: connector.name,
-      url: connector.url,
-      accessToken: tokens.accessToken,
-    });
-  }
-
-  const result = generateConfig({
+  // Use shared "one brain" config resolution for everything else
+  const { configOptions } = await resolveTaskConfig({
+    storage: getStorage(),
     platform: process.platform,
     mcpToolsPath,
     userDataPath,
     isPackaged: app.isPackaged,
     bundledNodeBinPath,
-    skills: enabledSkills,
-    providerConfigs,
+    getApiKey,
+    azureFoundryToken,
     permissionApiPort: PERMISSION_API_PORT,
     questionApiPort: QUESTION_API_PORT,
-    enabledProviders,
-    model: modelOverride?.model,
-    smallModel: modelOverride?.smallModel,
-    connectors: connectors.length > 0 ? connectors : undefined,
+    skills: enabledSkills,
+    workspaceId: activeWorkspaceId ?? undefined,
+    log: logOC,
   });
+
+  const result = generateConfig(configOptions);
 
   process.env.OPENCODE_CONFIG = result.configPath;
   process.env.OPENCODE_CONFIG_DIR = path.dirname(result.configPath);
 
-  console.log('[OpenCode Config] Generated config at:', result.configPath);
-  console.log('[OpenCode Config] OPENCODE_CONFIG env set to:', process.env.OPENCODE_CONFIG);
-  console.log('[OpenCode Config] OPENCODE_CONFIG_DIR env set to:', process.env.OPENCODE_CONFIG_DIR);
+  logOC('INFO', `[OpenCode Config] Generated config at: ${result.configPath}`);
+  logOC('INFO', `[OpenCode Config] OPENCODE_CONFIG env set to: ${process.env.OPENCODE_CONFIG}`);
+  logOC(
+    'INFO',
+    `[OpenCode Config] OPENCODE_CONFIG_DIR env set to: ${process.env.OPENCODE_CONFIG_DIR}`,
+  );
 
   return result.configPath;
 }

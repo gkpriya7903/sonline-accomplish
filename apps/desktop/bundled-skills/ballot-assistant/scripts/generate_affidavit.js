@@ -3,15 +3,15 @@ import path from 'path';
 
 // Manual argument parsing to avoid dependencies
 const args = process.argv.slice(2);
-const nameArg = args.find(a => a.startsWith('--name='));
-const idArg = args.find(a => a.startsWith('--id='));
+const nameArg = args.find((a) => a.startsWith('--name='));
+const idArg = args.find((a) => a.startsWith('--id='));
 
 const voterName = nameArg ? nameArg.split('=')[1] : 'Unknown Voter';
 const voterId = idArg ? idArg.split('=')[1] : 'N/A';
 
 const outDir = path.join(process.cwd(), 'outbox');
 if (!fs.existsSync(outDir)) {
-    fs.mkdirSync(outDir, { recursive: true });
+  fs.mkdirSync(outDir, { recursive: true });
 }
 
 const timestamp = new Date().toISOString().replace(/[:.]/g, '-');

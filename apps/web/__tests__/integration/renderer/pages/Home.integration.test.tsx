@@ -41,8 +41,8 @@ const mockAccomplish = {
   hasAnyApiKey: mockHasAnyApiKey,
   getSelectedModel: vi.fn().mockResolvedValue({ provider: 'anthropic', id: 'claude-3-opus' }),
   getOllamaConfig: vi.fn().mockResolvedValue(null),
-  onTaskUpdate: mockOnTaskUpdate.mockReturnValue(() => { }),
-  onPermissionRequest: mockOnPermissionRequest.mockReturnValue(() => { }),
+  onTaskUpdate: mockOnTaskUpdate.mockReturnValue(() => {}),
+  onPermissionRequest: mockOnPermissionRequest.mockReturnValue(() => {}),
   logEvent: mockLogEvent.mockResolvedValue(undefined),
   isE2EMode: vi.fn().mockResolvedValue(false),
   getProviderSettings: vi.fn().mockResolvedValue({
@@ -81,6 +81,8 @@ let mockStoreState = {
   isLoading: false,
   addTaskUpdate: mockAddTaskUpdate,
   setPermissionRequest: mockSetPermissionRequest,
+  favorites: [],
+  loadFavorites: vi.fn().mockResolvedValue(undefined),
 };
 
 // Mock the task store
@@ -91,10 +93,10 @@ vi.mock('@/stores/taskStore', () => ({
 // Mock framer-motion for simpler testing
 vi.mock('framer-motion', () => ({
   motion: {
-    h1: ({ children, ...props }: { children: React.ReactNode;[key: string]: unknown }) => (
+    h1: ({ children, ...props }: { children: React.ReactNode; [key: string]: unknown }) => (
       <h1 {...props}>{children}</h1>
     ),
-    div: ({ children, ...props }: { children: React.ReactNode;[key: string]: unknown }) => (
+    div: ({ children, ...props }: { children: React.ReactNode; [key: string]: unknown }) => (
       <div {...props}>{children}</div>
     ),
     button: ({
@@ -173,6 +175,8 @@ describe('Home Page Integration', () => {
       isLoading: false,
       addTaskUpdate: mockAddTaskUpdate,
       setPermissionRequest: mockSetPermissionRequest,
+      favorites: [],
+      loadFavorites: vi.fn().mockResolvedValue(undefined),
     };
     // Default to having API key (legacy)
     mockHasAnyApiKey.mockResolvedValue(true);

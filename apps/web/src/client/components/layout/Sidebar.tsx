@@ -11,10 +11,22 @@ import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import ConversationListItem from './ConversationListItem';
 import SettingsDialog from './SettingsDialog';
+import WorkspaceSelector from './WorkspaceSelector';
 import { Gear, ChatText, MagnifyingGlass, SignOut } from '@phosphor-icons/react';
+
 export default function Sidebar() {
   const navigate = useNavigate();
   const [showSettings, setShowSettings] = useState(false);
+  const [settingsInitialTab, setSettingsInitialTab] = useState<
+    | 'providers'
+    | 'voice'
+    | 'skills'
+    | 'connectors'
+    | 'workspaces'
+    | 'scheduler'
+    | 'general'
+    | 'about'
+  >('providers');
   const { tasks, loadTasks, updateTaskStatus, addTaskUpdate, openLauncher } = useTaskStore();
   const accomplish = getAccomplish();
   const { t } = useTranslation('sidebar');
@@ -47,6 +59,16 @@ export default function Sidebar() {
   return (
     <>
       <div className="flex h-screen w-[260px] flex-col border-r border-border bg-card pt-12">
+        {/* Workspace Selector */}
+        <div className="px-3 pt-3 pb-1">
+          <WorkspaceSelector
+            onManageWorkspaces={() => {
+              setSettingsInitialTab('workspaces');
+              setShowSettings(true);
+            }}
+          />
+        </div>
+
         {/* Action Buttons */}
         <div className="px-3 py-3 border-b border-border flex gap-2">
           <Button
@@ -72,7 +94,7 @@ export default function Sidebar() {
         </div>
 
         {/* Conversation List */}
-        <ScrollArea className="flex-1">
+        <ScrollArea className="flex-1 min-h-0">
           <div className="p-2 space-y-1">
             <AnimatePresence mode="wait">
               {tasks.length === 0 ? (
@@ -106,20 +128,16 @@ export default function Sidebar() {
         <div className="px-3 py-4 border-t border-border flex items-center justify-between">
           {/* Logo - Bottom Left */}
           <div className="flex items-center">
-            <img
-              src="/icon.png"
-              alt="Sonline LLC"
-              className="h-8 w-auto px-1.5"
-            />
+            <img src="/icon.png" alt="Sonline.ai" className="h-8 w-auto px-1.5" />
           </div>
 
-          {/* Settings + Logout Buttons - Bottom Right */}
+          {/* Buttons - Bottom Right */}
           <div className="flex items-center gap-1">
             <Button
               variant="ghost"
               size="icon"
               onClick={() => navigate('/')}
-              title="Logout"
+              title={t('logout') || 'Log Out'}
             >
               <SignOut className="h-4 w-4" />
             </Button>
@@ -136,7 +154,11 @@ export default function Sidebar() {
         </div>
       </div>
 
-      <SettingsDialog open={showSettings} onOpenChange={setShowSettings} />
+      <SettingsDialog
+        open={showSettings}
+        onOpenChange={setShowSettings}
+        initialTab={settingsInitialTab}
+      />
     </>
   );
 }

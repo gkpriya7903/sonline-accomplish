@@ -19,6 +19,12 @@ import {
   clearTodosForTask,
 } from '../storage/repositories/taskHistory.js';
 import {
+  addFavorite,
+  removeFavorite,
+  getFavorites,
+  isFavorite,
+} from '../storage/repositories/favorites.js';
+import {
   getDebugMode,
   setDebugMode,
   getOnboardingComplete,
@@ -33,12 +39,26 @@ import {
   setAzureFoundryConfig,
   getLMStudioConfig,
   setLMStudioConfig,
+  getHuggingFaceLocalConfig,
+  setHuggingFaceLocalConfig,
+  getNimConfig,
+  setNimConfig,
   getOpenAiBaseUrl,
   setOpenAiBaseUrl,
   getTheme,
   setTheme,
+  getCloudBrowserConfig,
+  setCloudBrowserConfig,
+  getMessagingConfig,
+  setMessagingConfig,
   getAppSettings,
   clearAppSettings,
+  getSandboxConfig,
+  setSandboxConfig,
+  getNotificationsEnabled,
+  setNotificationsEnabled,
+  getCloseBehavior,
+  setCloseBehavior,
 } from '../storage/repositories/appSettings.js';
 import {
   getProviderSettings,
@@ -54,6 +74,8 @@ import {
   getActiveProviderModel,
   hasReadyProvider,
   getConnectedProviderIds,
+  getAccomplishAiCredits,
+  saveAccomplishAiCredits,
 } from '../storage/repositories/providerSettings.js';
 import {
   getAllConnectors,
@@ -65,9 +87,28 @@ import {
   deleteConnector,
   clearAllConnectors,
 } from '../storage/repositories/connectors.js';
+import {
+  getDesktopBlocklist,
+  setDesktopBlocklist,
+  addDesktopBlocklistEntry,
+  removeDesktopBlocklistEntry,
+} from '../storage/repositories/desktopControl.js';
+import {
+  getAllScheduledTasks,
+  getEnabledScheduledTasks,
+  getScheduledTasksByWorkspace,
+  getScheduledTaskById,
+  createScheduledTask,
+  deleteScheduledTask,
+  setScheduledTaskEnabled,
+  updateScheduledTaskLastRun,
+} from '../storage/repositories/scheduled-tasks.js';
 import { SecureStorage } from '../internal/classes/SecureStorage.js';
 import type { OAuthTokens } from '../common/types/connector.js';
 import type { StorageAPI, StorageOptions } from '../types/storage.js';
+import { createConsoleLogger } from '../utils/logging.js';
+
+const log = createConsoleLogger({ prefix: 'Storage' });
 
 export function createStorage(options: StorageOptions = {}): StorageAPI {
   const {
@@ -89,9 +130,9 @@ export function createStorage(options: StorageOptions = {}): StorageAPI {
 
   return {
     // Task History
-    getTasks: () => getTasks(),
+    getTasks: (workspaceId) => getTasks(workspaceId),
     getTask: (taskId) => getTask(taskId),
-    saveTask: (task) => saveTask(task),
+    saveTask: (task, workspaceId) => saveTask(task, workspaceId),
     updateTaskStatus: (taskId, status, completedAt) =>
       updateTaskStatus(taskId, status, completedAt),
     addTaskMessage: (taskId, message) => addTaskMessage(taskId, message),
@@ -102,6 +143,10 @@ export function createStorage(options: StorageOptions = {}): StorageAPI {
     getTodosForTask: (taskId) => getTodosForTask(taskId),
     saveTodosForTask: (taskId, todos) => saveTodosForTask(taskId, todos),
     clearTodosForTask: (taskId) => clearTodosForTask(taskId),
+    addFavorite: (taskId, prompt, summary) => addFavorite(taskId, prompt, summary),
+    removeFavorite: (taskId) => removeFavorite(taskId),
+    getFavorites: () => getFavorites(),
+    isFavorite: (taskId) => isFavorite(taskId),
 
     // App Settings
     getDebugMode: () => getDebugMode(),
@@ -118,12 +163,26 @@ export function createStorage(options: StorageOptions = {}): StorageAPI {
     setAzureFoundryConfig: (config) => setAzureFoundryConfig(config),
     getLMStudioConfig: () => getLMStudioConfig(),
     setLMStudioConfig: (config) => setLMStudioConfig(config),
+    getHuggingFaceLocalConfig: () => getHuggingFaceLocalConfig(),
+    setHuggingFaceLocalConfig: (config) => setHuggingFaceLocalConfig(config),
+    getNimConfig: () => getNimConfig(),
+    setNimConfig: (config) => setNimConfig(config),
     getOpenAiBaseUrl: () => getOpenAiBaseUrl(),
     setOpenAiBaseUrl: (baseUrl) => setOpenAiBaseUrl(baseUrl),
     getTheme: () => getTheme(),
     setTheme: (theme) => setTheme(theme),
+    getCloudBrowserConfig: () => getCloudBrowserConfig(),
+    setCloudBrowserConfig: (config) => setCloudBrowserConfig(config),
+    getMessagingConfig: () => getMessagingConfig(),
+    setMessagingConfig: (config) => setMessagingConfig(config),
     getAppSettings: () => getAppSettings(),
     clearAppSettings: () => clearAppSettings(),
+    getSandboxConfig: () => getSandboxConfig(),
+    setSandboxConfig: (config) => setSandboxConfig(config),
+    getNotificationsEnabled: () => getNotificationsEnabled(),
+    setNotificationsEnabled: (enabled) => setNotificationsEnabled(enabled),
+    getCloseBehavior: () => getCloseBehavior(),
+    setCloseBehavior: (behavior) => setCloseBehavior(behavior),
 
     // Provider Settings
     getProviderSettings: () => getProviderSettings(),
@@ -139,6 +198,8 @@ export function createStorage(options: StorageOptions = {}): StorageAPI {
     getActiveProviderModel: () => getActiveProviderModel(),
     hasReadyProvider: () => hasReadyProvider(),
     getConnectedProviderIds: () => getConnectedProviderIds(),
+    getAccomplishAiCredits: () => getAccomplishAiCredits(),
+    saveAccomplishAiCredits: (usage) => saveAccomplishAiCredits(usage),
 
     // Connectors
     getAllConnectors: () => getAllConnectors(),
@@ -157,13 +218,33 @@ export function createStorage(options: StorageOptions = {}): StorageAPI {
       try {
         return JSON.parse(stored) as OAuthTokens;
       } catch {
-        console.error(`Failed to parse connector tokens for ${connectorId}`);
+        log.error(`Failed to parse connector tokens for ${connectorId}`);
         return null;
       }
     },
     deleteConnectorTokens: (connectorId) => secureStorage.delete(`connector-tokens:${connectorId}`),
 
+    // Desktop Control
+    getDesktopBlocklist: () => getDesktopBlocklist(),
+    setDesktopBlocklist: (entries) => setDesktopBlocklist(entries),
+    addDesktopBlocklistEntry: (entry) => addDesktopBlocklistEntry(entry),
+    removeDesktopBlocklistEntry: (appName) => removeDesktopBlocklistEntry(appName),
+
+    // Scheduled Tasks
+    getAllScheduledTasks: () => getAllScheduledTasks(),
+    getEnabledScheduledTasks: () => getEnabledScheduledTasks(),
+    getScheduledTasksByWorkspace: (workspaceId) => getScheduledTasksByWorkspace(workspaceId),
+    getScheduledTaskById: (id) => getScheduledTaskById(id),
+    createScheduledTask: (cron, prompt, workspaceId) =>
+      createScheduledTask(cron, prompt, workspaceId),
+    deleteScheduledTask: (id) => deleteScheduledTask(id),
+    setScheduledTaskEnabled: (id, enabled) => setScheduledTaskEnabled(id, enabled),
+    updateScheduledTaskLastRun: (id, timestamp, nextRunAt) =>
+      updateScheduledTaskLastRun(id, timestamp, nextRunAt),
+
     // Secure Storage
+    set: (key, value) => secureStorage.set(key, value),
+    get: (key) => secureStorage.get(key),
     storeApiKey: (provider, apiKey) => secureStorage.storeApiKey(provider, apiKey),
     getApiKey: (provider) => secureStorage.getApiKey(provider),
     deleteApiKey: (provider) => secureStorage.deleteApiKey(provider),

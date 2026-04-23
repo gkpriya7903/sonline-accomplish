@@ -43,6 +43,10 @@ export {
   setAzureFoundryConfig,
   getLMStudioConfig,
   setLMStudioConfig,
+  getHuggingFaceLocalConfig,
+  setHuggingFaceLocalConfig,
+  getNimConfig,
+  setNimConfig,
   getOpenAiBaseUrl,
   setOpenAiBaseUrl,
   getTheme,
@@ -84,6 +88,10 @@ export {
   getTodosForTask,
   saveTodosForTask,
   clearTodosForTask,
+  addFavorite,
+  removeFavorite,
+  getFavorites,
+  isFavorite,
   type StoredTask,
 } from './repositories/index.js';
 

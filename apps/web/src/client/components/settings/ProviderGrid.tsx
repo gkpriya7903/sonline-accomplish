@@ -1,14 +1,14 @@
-// apps/desktop/src/renderer/components/settings/ProviderGrid.tsx
-
-import { useState, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AnimatePresence, motion } from 'framer-motion';
 import type { ProviderId, ProviderSettings } from '@accomplish_ai/agent-core/common';
 import { PROVIDER_META } from '@accomplish_ai/agent-core/common';
 import { ProviderCard } from './ProviderCard';
+import { getAccomplish } from '@/lib/accomplish';
 
 // Provider order matching Figma design (4 columns per row)
 const PROVIDER_ORDER: ProviderId[] = [
+  'accomplish-ai',
   'openai',
   'anthropic',
   'google',
@@ -20,10 +20,18 @@ const PROVIDER_ORDER: ProviderId[] = [
   'zai',
   'ollama',
   'lmstudio',
+  'huggingface-local',
   'xai',
   'openrouter',
   'litellm',
   'minimax',
+  'nebius',
+  'together',
+  'fireworks',
+  'groq',
+  'venice',
+  'nim',
+  'custom',
 ];
 
 interface ProviderGridProps {
@@ -43,15 +51,39 @@ export function ProviderGrid({
 }: ProviderGridProps) {
   const { t } = useTranslation('settings');
   const [search, setSearch] = useState('');
+  const [hasFreeMode, setHasFreeMode] = useState<boolean | null>(null);
+
+  // Check build capabilities on mount to determine if accomplish-ai should be shown
+  useEffect(() => {
+    let cancelled = false;
+    getAccomplish()
+      .getBuildCapabilities()
+      .then((caps) => {
+        if (!cancelled) setHasFreeMode(caps.hasFreeMode);
+      })
+      .catch(() => {
+        if (!cancelled) setHasFreeMode(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const filteredProviders = useMemo(() => {
-    if (!search.trim()) return PROVIDER_ORDER;
+    let providers = PROVIDER_ORDER;
+
+    // Hide accomplish-ai when the build does not support free mode
+    if (hasFreeMode === false) {
+      providers = providers.filter((id) => id !== 'accomplish-ai');
+    }
+
+    if (!search.trim()) return providers;
     const query = search.toLowerCase();
-    return PROVIDER_ORDER.filter((id) => {
+    return providers.filter((id) => {
       const meta = PROVIDER_META[id];
       return meta.name.toLowerCase().includes(query);
     });
-  }, [search]);
+  }, [search, hasFreeMode]);
 
   return (
     <div className="rounded-xl border border-border bg-provider-bg p-4" data-testid="provider-grid">

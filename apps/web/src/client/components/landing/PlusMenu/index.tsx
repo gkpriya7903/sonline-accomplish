@@ -1,28 +1,33 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Plus, Paperclip } from '@phosphor-icons/react';
+import { Plus } from '@phosphor-icons/react';
 import type { Skill, McpConnector } from '@accomplish_ai/agent-core/common';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-  DropdownMenuSub,
-  DropdownMenuSubTrigger,
-  DropdownMenuSubContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-} from '@/components/ui/dropdown-menu';
-import { SkillsSubmenu } from './SkillsSubmenu';
-import { ConnectorsSubmenu } from './ConnectorsSubmenu';
+import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { PlusMenuItems } from './PlusMenuItems';
 import { CreateSkillModal } from '@/components/skills/CreateSkillModal';
+import { createLogger } from '@/lib/logger';
+
+const logger = createLogger('PlusMenu');
 
 interface PlusMenuProps {
   onSkillSelect: (command: string) => void;
   onOpenSettings: (tab: 'skills' | 'connectors') => void;
+  onAttachFiles?: () => void;
+  onSelectFolder?: (folderPath: string) => void;
   disabled?: boolean;
+  attachmentCount?: number;
+  maxAttachments?: number;
 }
 
-export function PlusMenu({ onSkillSelect, onOpenSettings, disabled }: PlusMenuProps) {
+export function PlusMenu({
+  onSkillSelect,
+  onOpenSettings,
+  onAttachFiles,
+  onSelectFolder,
+  disabled,
+  attachmentCount = 0,
+  maxAttachments = 5,
+}: PlusMenuProps) {
   const { t } = useTranslation('home');
   const [open, setOpen] = useState(false);
   const [skills, setSkills] = useState<Skill[]>([]);
@@ -35,12 +40,12 @@ export function PlusMenu({ onSkillSelect, onOpenSettings, disabled }: PlusMenuPr
       window.accomplish
         .getEnabledSkills()
         .then((skills) => setSkills(skills.filter((s) => !s.isHidden)))
-        .catch((err) => console.error('Failed to load skills:', err));
+        .catch((err) => logger.error('Failed to load skills:', err));
 
       window.accomplish
         .getConnectors()
         .then(setConnectors)
-        .catch((err) => console.error('Failed to load connectors:', err));
+        .catch((err) => logger.error('Failed to load connectors:', err));
     }
   }, [open]);
 
@@ -55,7 +60,7 @@ export function PlusMenu({ onSkillSelect, onOpenSettings, disabled }: PlusMenuPr
       ]);
       setSkills(updatedSkills.filter((s) => !s.isHidden));
     } catch (err) {
-      console.error('Failed to refresh skills:', err);
+      logger.error('Failed to refresh skills:', err);
     } finally {
       setIsRefreshing(false);
     }
@@ -82,7 +87,7 @@ export function PlusMenu({ onSkillSelect, onOpenSettings, disabled }: PlusMenuPr
       await window.accomplish.setConnectorEnabled(id, enabled);
       setConnectors((prev) => prev.map((c) => (c.id === id ? { ...c, isEnabled: enabled } : c)));
     } catch (err) {
-      console.error('Failed to toggle connector:', err);
+      logger.error('Failed to toggle connector:', err);
     }
   }, []);
 
@@ -90,6 +95,22 @@ export function PlusMenu({ onSkillSelect, onOpenSettings, disabled }: PlusMenuPr
     setOpen(false);
     onOpenSettings('connectors');
   };
+
+  const handleSelectFolder = useCallback(async () => {
+    setOpen(false);
+    const accomplish = window.accomplish;
+    if (!accomplish?.pickFolder) {
+      return;
+    }
+    try {
+      const folderPath = await accomplish.pickFolder();
+      if (folderPath) {
+        onSelectFolder?.(folderPath);
+      }
+    } catch (err) {
+      logger.error('Failed to pick folder:', err);
+    }
+  }, [onSelectFolder]);
 
   return (
     <>
@@ -104,66 +125,34 @@ export function PlusMenu({ onSkillSelect, onOpenSettings, disabled }: PlusMenuPr
             <Plus className="h-4 w-4" weight="light" />
           </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-[200px]">
-          <DropdownMenuItem disabled className="text-muted-foreground/60">
-            <Paperclip className="h-4 w-4 mr-2 shrink-0" />
-            {t('plusMenu.attachFiles')}
-            <span className="ml-auto pl-4 text-[10px] text-muted-foreground/50 whitespace-nowrap">
-              {t('plusMenu.soon')}
-            </span>
-          </DropdownMenuItem>
-
-          <DropdownMenuSeparator />
-
-          <DropdownMenuSub>
-            <DropdownMenuSubTrigger>
-              <svg
-                className="h-4 w-4 mr-2"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <path d="M13 10V3L4 14h7v7l9-11h-7z" />
-              </svg>
-              {t('plusMenu.useSkills')}
-            </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent className="w-[280px] p-0">
-              <SkillsSubmenu
-                skills={skills}
-                onSkillSelect={handleSkillSelect}
-                onManageSkills={handleManageSkills}
-                onCreateNewSkill={handleCreateNewSkill}
-                onRefresh={handleRefresh}
-                isRefreshing={isRefreshing}
-              />
-            </DropdownMenuSubContent>
-          </DropdownMenuSub>
-
-          {connectors.length > 0 && (
-            <DropdownMenuSub>
-              <DropdownMenuSubTrigger>
-                <svg
-                  className="h-4 w-4 mr-2"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                >
-                  <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
-                </svg>
-                {t('plusMenu.connectors')}
-              </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent className="w-[280px] p-0">
-                <ConnectorsSubmenu
-                  connectors={connectors}
-                  onToggle={handleToggleConnector}
-                  onManageConnectors={handleManageConnectors}
-                />
-              </DropdownMenuSubContent>
-            </DropdownMenuSub>
-          )}
-        </DropdownMenuContent>
+        <PlusMenuItems
+          skills={skills}
+          connectors={connectors}
+          attachmentCount={attachmentCount}
+          maxAttachments={maxAttachments}
+          isRefreshing={isRefreshing}
+          onAttachFiles={
+            onAttachFiles
+              ? () => {
+                  onAttachFiles();
+                  setOpen(false);
+                }
+              : undefined
+          }
+          onSelectFolder={
+            onSelectFolder
+              ? () => {
+                  void handleSelectFolder();
+                }
+              : undefined
+          }
+          onSkillSelect={handleSkillSelect}
+          onManageSkills={handleManageSkills}
+          onCreateNewSkill={handleCreateNewSkill}
+          onRefresh={handleRefresh}
+          onToggleConnector={handleToggleConnector}
+          onManageConnectors={handleManageConnectors}
+        />
       </DropdownMenu>
     </>
   );

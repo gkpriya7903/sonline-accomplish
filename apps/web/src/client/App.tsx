@@ -3,13 +3,17 @@ import { useOutlet, useLocation } from 'react-router';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import { isRunningInElectron, getAccomplish } from './lib/accomplish';
+import { logger } from './lib/logger';
 import { springs, variants } from './lib/animations';
 import type { ProviderId } from '@accomplish_ai/agent-core/common';
+import { OAuthProviderId } from '@accomplish_ai/agent-core/common';
 
 // Components
 import Sidebar from './components/layout/Sidebar';
 import { TaskLauncher } from './components/TaskLauncher';
 import { AuthErrorToast } from './components/AuthErrorToast';
+import { DaemonConnectionToast } from './components/DaemonConnectionToast';
+import { CloseConfirmDialog } from './components/CloseConfirmDialog';
 import SettingsDialog from './components/layout/SettingsDialog';
 import { useTaskStore } from './stores/taskStore';
 import { SpinnerGap, Warning } from '@phosphor-icons/react';
@@ -52,6 +56,9 @@ export function App() {
   const [status, setStatus] = useState<AppStatus>('loading');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [authSettingsOpen, setAuthSettingsOpen] = useState(false);
+  const [authSettingsTab, setAuthSettingsTab] = useState<
+    'providers' | 'voice' | 'skills' | 'connectors' | 'scheduler' | 'general' | 'about'
+  >('providers');
   const [authSettingsProvider, setAuthSettingsProvider] = useState<ProviderId | undefined>(
     undefined,
   );
@@ -65,7 +72,13 @@ export function App() {
   // Handle re-login from auth error toast
   const handleAuthReLogin = useCallback(() => {
     if (authError) {
-      setAuthSettingsProvider(authError.providerId as ProviderId);
+      if (authError.providerId === OAuthProviderId.Slack) {
+        setAuthSettingsProvider(undefined);
+        setAuthSettingsTab('connectors');
+      } else {
+        setAuthSettingsProvider(authError.providerId as ProviderId);
+        setAuthSettingsTab('providers');
+      }
       setAuthSettingsOpen(true);
     }
   }, [authError]);
@@ -75,6 +88,7 @@ export function App() {
     (open: boolean) => {
       setAuthSettingsOpen(open);
       if (!open) {
+        setAuthSettingsTab('providers');
         setAuthSettingsProvider(undefined);
         clearAuthError();
       }
@@ -112,7 +126,7 @@ export function App() {
         }
         setStatus('ready');
       } catch (error) {
-        console.error('Failed to initialize app:', error);
+        logger.error('Failed to initialize app:', error);
         setStatus('ready');
       }
     };
@@ -162,14 +176,30 @@ export function App() {
 
       {/* Auth Error Toast - shown when OAuth session expires */}
       {!isStandalonePage && (
-        <AuthErrorToast error={authError} onReLogin={handleAuthReLogin} onDismiss={clearAuthError} />
+        <AuthErrorToast
+          error={authError}
+          onReLogin={handleAuthReLogin}
+          onDismiss={clearAuthError}
+        />
       )}
+
+      {/* Daemon Connection Toast - shown when daemon disconnects */}
+      <DaemonConnectionToast
+        onOpenSettings={() => {
+          setAuthSettingsTab('general');
+          setAuthSettingsOpen(true);
+        }}
+      />
+
+      {/* Close Confirmation Dialog - themed replacement for native OS dialog */}
+      <CloseConfirmDialog />
 
       {/* Settings Dialog for re-authentication */}
       <SettingsDialog
         open={authSettingsOpen}
         onOpenChange={handleAuthSettingsClose}
         initialProvider={authSettingsProvider}
+        initialTab={authSettingsTab}
         onApiKeySaved={() => {
           clearAuthError();
           setAuthSettingsOpen(false);

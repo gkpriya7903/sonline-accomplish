@@ -2,104 +2,13 @@ import { EventEmitter } from 'events';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
+import { createConsoleLogger } from '../../utils/logging.js';
+import { ERROR_PATTERNS, getErrorMessage } from './log-error-patterns.js';
+import type { OpenCodeLogError } from './log-error-patterns.js';
 
-export interface OpenCodeLogError {
-  timestamp: string;
-  service: string;
-  providerID?: string;
-  modelID?: string;
-  sessionID?: string;
-  errorName: string;
-  statusCode?: number;
-  message?: string;
-  raw: string;
-  isAuthError?: boolean;
-}
+export type { OpenCodeLogError } from './log-error-patterns.js';
 
-const ERROR_PATTERNS: Array<{
-  pattern: RegExp;
-  extract: (match: RegExpMatchArray, line: string) => Partial<OpenCodeLogError>;
-}> = [
-  {
-    pattern:
-      /openai.*(?:invalid_api_key|invalid_token|token.*expired|oauth.*invalid|Incorrect API key)/i,
-    extract: () => ({
-      errorName: 'OAuthExpiredError',
-      statusCode: 401,
-      message: 'Your OpenAI session has expired. Please re-authenticate.',
-      providerID: 'openai',
-      isAuthError: true,
-    }),
-  },
-  {
-    pattern: /openai.*"status":\s*401|"status":\s*401.*openai|providerID=openai.*statusCode.*401/i,
-    extract: () => ({
-      errorName: 'OAuthUnauthorizedError',
-      statusCode: 401,
-      message: 'Your OpenAI session has expired. Please re-authenticate.',
-      providerID: 'openai',
-      isAuthError: true,
-    }),
-  },
-  {
-    pattern: /openai.*authentication.*failed|authentication.*failed.*openai/i,
-    extract: () => ({
-      errorName: 'OAuthAuthenticationError',
-      statusCode: 401,
-      message: 'OpenAI authentication failed. Please re-authenticate.',
-      providerID: 'openai',
-      isAuthError: true,
-    }),
-  },
-  {
-    pattern: /ThrottlingException.*?"message":"([^"]+)"/,
-    extract: (match) => ({
-      errorName: 'ThrottlingException',
-      statusCode: 429,
-      message: match[1] || 'Rate limit exceeded. Please wait before trying again.',
-    }),
-  },
-  {
-    pattern: /"name":"AI_APICallError".*?"statusCode":(\d+).*?"message":"([^"]+)"/,
-    extract: (match) => ({
-      errorName: 'AI_APICallError',
-      statusCode: parseInt(match[1], 10),
-      message: match[2],
-    }),
-  },
-  {
-    pattern: /"name":"AI_APICallError".*?"statusCode":(\d+)/,
-    extract: (match) => ({
-      errorName: 'AI_APICallError',
-      statusCode: parseInt(match[1], 10),
-      message: `API call failed with status ${match[1]}`,
-    }),
-  },
-  {
-    pattern: /AccessDeniedException|UnauthorizedException|InvalidSignatureException/,
-    extract: () => ({
-      errorName: 'AuthenticationError',
-      statusCode: 403,
-      message: 'Authentication failed. Please check your credentials.',
-    }),
-  },
-  {
-    pattern: /ModelNotFoundError|ResourceNotFoundException.*model/i,
-    extract: () => ({
-      errorName: 'ModelNotFoundError',
-      statusCode: 404,
-      message: 'The requested model was not found or is not available in your region.',
-    }),
-  },
-  {
-    pattern: /ValidationException.*?"message":"([^"]+)"/,
-    extract: (match) => ({
-      errorName: 'ValidationError',
-      statusCode: 400,
-      message: match[1] || 'Invalid request parameters.',
-    }),
-  },
-];
+const log = createConsoleLogger({ prefix: 'LogWatcher' });
 
 export interface LogWatcherEvents {
   error: [OpenCodeLogError];
@@ -142,7 +51,7 @@ export class OpenCodeLogWatcher extends EventEmitter<LogWatcherEvents> {
         }
       });
     } catch (err) {
-      console.warn('[LogWatcher] Could not watch log directory:', err);
+      log.warn('[LogWatcher] Could not watch log directory:', { error: String(err) });
     }
   }
 
@@ -197,9 +106,9 @@ export class OpenCodeLogWatcher extends EventEmitter<LogWatcherEvents> {
       const stat = await this.fileHandle.stat();
       this.readPosition = stat.size;
 
-      console.log('[LogWatcher] Watching log file:', latestLog);
+      log.info(`[LogWatcher] Watching log file: ${latestLog}`);
     } catch (err) {
-      console.warn('[LogWatcher] Error finding latest log:', err);
+      log.warn('[LogWatcher] Error finding latest log:', { error: String(err) });
     }
   }
 
@@ -264,13 +173,14 @@ export class OpenCodeLogWatcher extends EventEmitter<LogWatcherEvents> {
           providerID: providerMatch?.[1],
           modelID: modelMatch?.[1],
           sessionID: sessionMatch?.[1],
-          errorName: errorInfo.errorName || 'UnknownError',
-          statusCode: errorInfo.statusCode,
-          message: errorInfo.message,
           raw: line,
+          ...errorInfo,
+          errorName: errorInfo.errorName || 'UnknownError',
+          message: errorInfo.message || 'Unknown error occurred',
+          statusCode: errorInfo.statusCode || 500,
         };
 
-        console.log('[LogWatcher] Detected error:', error.errorName, error.message);
+        log.info(`[LogWatcher] Detected error: ${error.errorName} ${error.message}`);
         this.emit('error', error);
         return;
       }
@@ -278,30 +188,7 @@ export class OpenCodeLogWatcher extends EventEmitter<LogWatcherEvents> {
   }
 
   static getErrorMessage(error: OpenCodeLogError): string {
-    switch (error.errorName) {
-      case 'OAuthExpiredError':
-      case 'OAuthUnauthorizedError':
-      case 'OAuthAuthenticationError':
-        return error.message || 'Your session has expired. Please re-authenticate.';
-      case 'ThrottlingException':
-        return `Rate limit exceeded: ${error.message || 'Please wait before trying again.'}`;
-      case 'AuthenticationError':
-        return 'Authentication failed. Please check your API credentials in Settings.';
-      case 'ModelNotFoundError':
-        return `Model not available: ${error.modelID || 'unknown'}. Please select a different model.`;
-      case 'ValidationError':
-        return `Invalid request: ${error.message}`;
-      case 'AI_APICallError':
-        if (error.statusCode === 429) {
-          return `Rate limit exceeded: ${error.message || 'Please wait before trying again.'}`;
-        }
-        if (error.statusCode === 503) {
-          return 'Service temporarily unavailable. Please try again later.';
-        }
-        return `API error (${error.statusCode}): ${error.message || 'Unknown error'}`;
-      default:
-        return error.message || `Error: ${error.errorName}`;
-    }
+    return getErrorMessage(error);
   }
 }
 

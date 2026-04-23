@@ -1,5 +1,7 @@
 import type { ZaiRegion } from './providerSettings.js';
 
+export const MINIMAX_DEFAULT_BASE_URL = 'https://api.minimax.io/v1';
+
 export const ZAI_ENDPOINTS: Record<ZaiRegion, string> = {
   china: 'https://open.bigmodel.cn/api/paas/v4',
   international: 'https://api.z.ai/api/coding/paas/v4',
@@ -21,7 +23,16 @@ export type ProviderType =
   | 'litellm'
   | 'minimax'
   | 'lmstudio'
-  | 'vertex';
+  | 'vertex'
+  | 'huggingface-local'
+  | 'nebius'
+  | 'together'
+  | 'fireworks'
+  | 'groq'
+  | 'venice'
+  | 'nim'
+  | 'copilot'
+  | 'accomplish-ai';
 
 export type ApiKeyProvider =
   | 'anthropic'
@@ -39,7 +50,16 @@ export type ApiKeyProvider =
   | 'minimax'
   | 'lmstudio'
   | 'vertex'
-  | 'elevenlabs';
+  | 'nebius'
+  | 'together'
+  | 'fireworks'
+  | 'groq'
+  | 'venice'
+  | 'nim'
+  | 'elevenlabs'
+  | 'aws-agentcore'
+  | 'browserbase'
+  | 'steel';
 
 /**
  * Providers that accept API key storage via the setApiKey IPC handler.
@@ -62,7 +82,16 @@ export const ALLOWED_API_KEY_PROVIDERS: ReadonlySet<string> = new Set<string>([
   'minimax',
   'lmstudio',
   'vertex',
+  'nebius',
+  'together',
+  'fireworks',
+  'groq',
+  'venice',
+  'nim',
   'elevenlabs',
+  'aws-agentcore',
+  'browserbase',
+  'steel',
 ]);
 
 /**
@@ -80,6 +109,11 @@ export const STANDARD_VALIDATION_PROVIDERS: ReadonlySet<string> = new Set<string
   'moonshot',
   'zai',
   'minimax',
+  'nebius',
+  'together',
+  'fireworks',
+  'groq',
+  'venice',
 ]);
 
 export interface ModelsEndpointConfig {
@@ -108,6 +142,8 @@ export interface ProviderConfig {
   defaultModelId?: string;
   /** Config for dynamically fetching models from the provider API */
   modelsEndpoint?: ModelsEndpointConfig;
+  /** Whether the user can customize the base URL for this provider */
+  editableBaseUrl?: boolean;
 }
 
 export interface ModelConfig {
@@ -174,6 +210,23 @@ export interface LMStudioConfig {
   enabled: boolean;
   lastValidated?: number;
   models?: LMStudioModel[];
+}
+
+export interface HuggingFaceLocalModelInfo {
+  id: string;
+  displayName: string;
+  sizeBytes?: number;
+  downloaded: boolean;
+}
+
+export interface HuggingFaceLocalConfig {
+  selectedModelId: string | null;
+  serverPort: number | null;
+  enabled: boolean;
+  /** ONNX quantization level. null falls back to automatic (q4 → fp32). */
+  quantization: 'q4' | 'fp32' | null;
+  /** Preferred execution device. null means automatic selection. */
+  devicePreference: 'auto' | 'cpu' | 'cuda' | 'webgpu' | null;
 }
 
 export const DEFAULT_PROVIDERS: ProviderConfig[] = [
@@ -280,7 +333,16 @@ export const DEFAULT_PROVIDERS: ProviderConfig[] = [
       responseFormat: 'openai',
       modelIdPrefix: 'zai/',
     },
-    models: [],
+    models: [
+      {
+        id: 'glm-5',
+        displayName: 'GLM-5',
+        provider: 'zai',
+        fullId: 'zai/glm-5',
+        contextWindow: 128000,
+        supportsVision: false,
+      },
+    ],
   },
   {
     id: 'bedrock',
@@ -299,7 +361,8 @@ export const DEFAULT_PROVIDERS: ProviderConfig[] = [
     name: 'MiniMax',
     requiresApiKey: true,
     apiKeyEnvVar: 'MINIMAX_API_KEY',
-    baseUrl: 'https://api.minimax.io',
+    baseUrl: MINIMAX_DEFAULT_BASE_URL,
+    editableBaseUrl: true,
     defaultModelId: 'minimax/MiniMax-M2.5',
     models: [
       {
@@ -344,7 +407,134 @@ export const DEFAULT_PROVIDERS: ProviderConfig[] = [
       },
     ],
   },
+  {
+    id: 'nebius',
+    name: 'Nebius AI',
+    requiresApiKey: true,
+    apiKeyEnvVar: 'NEBIUS_API_KEY',
+    baseUrl: 'https://api.studio.nebius.ai/v1',
+    modelsEndpoint: {
+      url: 'https://api.studio.nebius.ai/v1/models',
+      authStyle: 'bearer',
+      responseFormat: 'openai',
+      modelIdPrefix: 'nebius/',
+    },
+    models: [],
+    defaultModelId: 'nebius/meta-llama/Meta-Llama-3.1-70B-Instruct',
+  },
+  {
+    id: 'together',
+    name: 'Together AI',
+    requiresApiKey: true,
+    apiKeyEnvVar: 'TOGETHER_API_KEY',
+    baseUrl: 'https://api.together.xyz/v1',
+    modelsEndpoint: {
+      url: 'https://api.together.xyz/v1/models',
+      authStyle: 'bearer',
+      responseFormat: 'openai',
+      modelIdPrefix: 'together/',
+    },
+    models: [],
+    defaultModelId: 'together/meta-llama/Llama-3-70b-chat-hf',
+  },
+  {
+    id: 'fireworks',
+    name: 'Fireworks AI',
+    requiresApiKey: true,
+    apiKeyEnvVar: 'FIREWORKS_API_KEY',
+    baseUrl: 'https://api.fireworks.ai/inference/v1',
+    modelsEndpoint: {
+      url: 'https://api.fireworks.ai/inference/v1/models',
+      authStyle: 'bearer',
+      responseFormat: 'openai',
+      modelIdPrefix: 'fireworks/',
+    },
+    models: [],
+    defaultModelId: 'fireworks/accounts/fireworks/models/llama-v3-70b-instruct',
+  },
+  {
+    id: 'groq',
+    name: 'Groq',
+    requiresApiKey: true,
+    apiKeyEnvVar: 'GROQ_API_KEY',
+    baseUrl: 'https://api.groq.com/openai/v1',
+    modelsEndpoint: {
+      url: 'https://api.groq.com/openai/v1/models',
+      authStyle: 'bearer',
+      responseFormat: 'openai',
+      modelIdPrefix: 'groq/',
+    },
+    models: [],
+    defaultModelId: 'groq/llama3-70b-8192',
+  },
+  {
+    id: 'venice',
+    name: 'Venice AI',
+    requiresApiKey: true,
+    apiKeyEnvVar: 'VENICE_API_KEY',
+    baseUrl: 'https://api.venice.ai/api/v1',
+    defaultModelId: 'venice/llama-3.3-70b',
+    modelsEndpoint: {
+      url: 'https://api.venice.ai/api/v1/models',
+      authStyle: 'bearer',
+      responseFormat: 'openai',
+      modelIdPrefix: 'venice/',
+    },
+    models: [],
+  },
+  {
+    id: 'copilot',
+    name: 'GitHub Copilot',
+    requiresApiKey: false,
+    defaultModelId: 'copilot/gpt-4o',
+    models: [],
+  },
+  {
+    id: 'accomplish-ai',
+    name: 'Accomplish AI',
+    requiresApiKey: false,
+    defaultModelId: 'accomplish-ai/accomplish-free',
+    models: [
+      {
+        id: 'accomplish-free',
+        displayName: 'Accomplish',
+        provider: 'accomplish-ai',
+        fullId: 'accomplish-ai/accomplish-free',
+        contextWindow: 128_000,
+        maxOutputTokens: 32_000,
+        supportsVision: true,
+      },
+    ],
+  },
 ];
+
+export const NIM_DEFAULT_BASE_URL = 'https://integrate.api.nvidia.com/v1';
+
+// GitHub Copilot provider configuration
+export const COPILOT_MODELS: Array<{ id: string; displayName: string }> = [
+  { id: 'copilot/gpt-4o', displayName: 'GPT-4o' },
+  { id: 'copilot/gpt-4o-mini', displayName: 'GPT-4o mini' },
+  { id: 'copilot/o1', displayName: 'o1' },
+  { id: 'copilot/o1-mini', displayName: 'o1 mini' },
+  { id: 'copilot/o3-mini', displayName: 'o3 mini' },
+  { id: 'copilot/claude-3.5-sonnet', displayName: 'Claude 3.5 Sonnet' },
+  { id: 'copilot/claude-3.7-sonnet', displayName: 'Claude 3.7 Sonnet' },
+  { id: 'copilot/gemini-2.0-flash-001', displayName: 'Gemini 2.0 Flash' },
+];
+
+export interface NimModel {
+  id: string;
+  name: string;
+  provider: string;
+  contextLength: number;
+}
+
+export interface NimConfig {
+  baseUrl: string;
+  enabled: boolean;
+  lastValidated?: number;
+  models?: NimModel[];
+}
 
 export const DEFAULT_MODEL: SelectedModel = {
   provider: 'anthropic',
