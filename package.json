@@ -23,6 +23,7 @@
     "postinstall": "node scripts/save-lockfile-hash.cjs",
     "build": "pnpm -r --workspace-concurrency=1 build",
     "build:desktop": "pnpm -F @accomplish/desktop build",
+    "download:ffmpeg": "pnpm -F @accomplish/desktop download:ffmpeg",
     "dev:web": "pnpm -F @accomplish/web dev",
     "build:web": "pnpm -F @accomplish/web build",
     "test:web": "pnpm -F @accomplish/web test",
