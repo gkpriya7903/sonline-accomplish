@@ -91,6 +91,9 @@ exports.default = async function afterPack(context) {
     await pruneNodePtyArm64(context, archName);
   }
 
+  // Copy architecture-specific FFmpeg binary
+  await copyFfmpegBinary(context, nodePlatform, archName);
+
   // Re-sign macOS apps after modifying the bundle
   if (platformName === 'mac') {
     await resignMacApp(context);
@@ -265,6 +268,59 @@ async function copyNodeBinary(context, platform, arch) {
   }
 
   console.log(`[after-pack] Successfully copied Node.js ${arch} to ${destDir}`);
+}
+
+/**
+ * Copy FFmpeg binary for a specific platform/arch combination
+ */
+async function copyFfmpegBinary(context, platform, arch) {
+  const { packager, appOutDir } = context;
+  const platformName = packager.platform.name;
+
+  // Source: resources/ffmpeg/<platform>-<arch>/ffmpeg(.exe)
+  const sourceFile = path.join(
+    __dirname,
+    '..',
+    'resources',
+    'ffmpeg',
+    `${platform}-${arch}`,
+    platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg',
+  );
+
+  // Check if source exists - fail the build if missing
+  if (!fs.existsSync(sourceFile)) {
+    const errorMsg =
+      `[after-pack] ERROR: FFmpeg binary not found at ${sourceFile}\n` +
+      `Run "pnpm -F @accomplish/desktop download:ffmpeg" first to download the binaries.`;
+    console.error(errorMsg);
+    throw new Error(errorMsg);
+  }
+
+  // Determine destination based on platform
+  let destDir;
+  if (platformName === 'mac') {
+    const appName = packager.appInfo.productFilename;
+    destDir = path.join(appOutDir, `${appName}.app`, 'Contents', 'Resources', 'ffmpeg', arch);
+  } else {
+    destDir = path.join(appOutDir, 'resources', 'ffmpeg', arch);
+  }
+
+  console.log(`[after-pack] Copying FFmpeg ${arch}: ${sourceFile} -> ${destDir}`);
+
+  // Create destination directory
+  if (!fs.existsSync(destDir)) {
+    fs.mkdirSync(destDir, { recursive: true });
+  }
+
+  const destFile = path.join(destDir, path.basename(sourceFile));
+  fs.copyFileSync(sourceFile, destFile);
+
+  // Make binary executable on Unix
+  if (platformName !== 'windows') {
+    fs.chmodSync(destFile, 0o755);
+  }
+
+  console.log(`[after-pack] Successfully copied FFmpeg ${arch} to ${destDir}`);
 }
 
 /**
