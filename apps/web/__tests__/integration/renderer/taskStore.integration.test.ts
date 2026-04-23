@@ -862,7 +862,7 @@ describe('taskStore Integration', () => {
         },
         startupStageTaskId: 'task-2',
         todos: [
-          { id: 'todo-1', content: 'Finish setup', status: 'in_progress', priority: 'normal' },
+          { id: 'todo-1', content: 'Finish setup', status: 'in_progress', priority: 'medium' },
         ],
         todosTaskId: 'task-2',
       });
@@ -926,7 +926,7 @@ describe('taskStore Integration', () => {
         },
         startupStageTaskId: 'task-1',
         todos: [
-          { id: 'todo-1', content: 'Finish setup', status: 'in_progress', priority: 'normal' },
+          { id: 'todo-1', content: 'Finish setup', status: 'in_progress', priority: 'medium' },
         ],
         todosTaskId: 'task-1',
       });
@@ -999,7 +999,7 @@ describe('taskStore Integration', () => {
         },
         startupStageTaskId: 'task-1',
         todos: [
-          { id: 'todo-1', content: 'Finish setup', status: 'in_progress', priority: 'normal' },
+          { id: 'todo-1', content: 'Finish setup', status: 'in_progress', priority: 'medium' },
         ],
         todosTaskId: 'task-1',
       });
@@ -1216,7 +1216,7 @@ describe('taskStore Integration', () => {
       useTaskStore.setState({
         currentTask: task,
         tasks: [task],
-        todos: [{ id: 'todo-1', content: 'First task', status: 'in_progress', priority: 'normal' }],
+        todos: [{ id: 'todo-1', content: 'First task', status: 'in_progress', priority: 'medium' }],
         todosTaskId: 'task-123',
       });
 
@@ -1240,7 +1240,7 @@ describe('taskStore Integration', () => {
       useTaskStore.setState({
         currentTask: task,
         tasks: [task],
-        todos: [{ id: 'todo-1', content: 'First task', status: 'completed', priority: 'normal' }],
+        todos: [{ id: 'todo-1', content: 'First task', status: 'completed', priority: 'medium' }],
         todosTaskId: 'task-123',
       });
 
@@ -1264,7 +1264,7 @@ describe('taskStore Integration', () => {
       useTaskStore.setState({
         currentTask: task,
         tasks: [task],
-        todos: [{ id: 'todo-1', content: 'First task', status: 'in_progress', priority: 'normal' }],
+        todos: [{ id: 'todo-1', content: 'First task', status: 'in_progress', priority: 'medium' }],
         todosTaskId: 'task-123',
       });
 
