@@ -13,6 +13,7 @@ import ConversationListItem from './ConversationListItem';
 import SettingsDialog from './SettingsDialog';
 import WorkspaceSelector from './WorkspaceSelector';
 import { Gear, ChatText, MagnifyingGlass, SignOut } from '@phosphor-icons/react';
+import iconImage from '/icon.png';
 
 export default function Sidebar() {
   const navigate = useNavigate();
@@ -128,7 +129,7 @@ export default function Sidebar() {
         <div className="px-3 py-4 border-t border-border flex items-center justify-between">
           {/* Logo - Bottom Left */}
           <div className="flex items-center">
-            <img src="/icon.png" alt="Sonline.ai" className="h-8 w-auto px-1.5" />
+            <img src={iconImage} alt="Sonline.ai" className="h-8 w-auto px-1.5" />
           </div>
 
           {/* Buttons - Bottom Right */}

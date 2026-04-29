@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ArrowLeft, EnvelopeSimple, Lock, SpinnerGap, X } from '@phosphor-icons/react';
+import iconImage from '/icon.png';
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -53,7 +54,7 @@ export function LoginPage() {
             <X className="w-4 h-4" />
           </button>
           <div className="flex flex-col items-center gap-6 mb-10 text-center">
-            <img src="/icon.png" alt="Sonline Logo" className="w-28 h-auto drop-shadow-md" />
+            <img src={iconImage} alt="Sonline Logo" className="w-28 h-auto drop-shadow-md" />
             <div>
               <h1 className="font-apparat text-3xl font-medium text-foreground mb-2">
                 Welcome Back
@@ -132,7 +133,7 @@ export function LoginPage() {
           </form>
 
           <div className="mt-8 text-center text-sm">
-            <span className="text-muted-foreground">Don't have an account? </span>
+            <span className="text-muted-foreground">Don&apos;t have an account? </span>
             <button className="text-primary font-medium hover:underline">Create an account</button>
           </div>
         </div>

@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import type { Skill } from '@accomplish_ai/agent-core/common';
 import { Input } from '@/components/ui/input';
 import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
+import iconImage from '/icon.png';
 
 interface SkillsSubmenuProps {
   skills: Skill[];
@@ -75,7 +76,7 @@ export function SkillsSubmenu({
                 <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-0.5 text-[10px] font-medium text-secondary-foreground">
                   {skill.source === 'official' && (
                     <>
-                      <img src="/icon.png" alt="" className="h-2.5 w-2.5" />
+                      <img src={iconImage} alt="" className="h-2.5 w-2.5" />
                       {t('skills.byAccomplish')}
                     </>
                   )}

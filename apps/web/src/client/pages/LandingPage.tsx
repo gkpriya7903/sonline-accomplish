@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router';
 import { springs, variants } from '@/lib/animations';
 import { Button } from '@/components/ui/button';
 import { ArrowRight } from '@phosphor-icons/react';
+import iconImage from '/icon.png';
 
 export function LandingPage() {
   const navigate = useNavigate();
@@ -34,7 +35,7 @@ export function LandingPage() {
           transition={springs.gentle}
           className="flex flex-col items-center gap-4"
         >
-          <img src="/icon.png" alt="Sonline Logo" className="w-32 h-auto" />
+          <img src={iconImage} alt="Sonline Logo" className="w-32 h-auto" />
           <h1 className="font-apparat text-[64px] font-light tracking-tight text-foreground leading-tight">
             Accomplish more with <span className="text-primary font-medium">Sonline</span>
           </h1>

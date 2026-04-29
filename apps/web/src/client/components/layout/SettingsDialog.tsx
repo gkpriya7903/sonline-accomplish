@@ -19,6 +19,7 @@ import { CloudBrowsersPanel } from '@/components/settings/CloudBrowsersPanel';
 import { cn } from '@/lib/utils';
 import { SETTINGS_TABS, type SettingsTabId } from './settings-tabs';
 import { useSettingsDialog } from './useSettingsDialog';
+import iconImage from '/icon.png';
 
 interface SettingsDialogProps {
   open: boolean;
@@ -71,7 +72,7 @@ export function SettingsDialog({
         <nav className="w-48 shrink-0 border-r border-border bg-muted/30 p-3 flex flex-col gap-1">
           <div className="px-3 py-2 mb-1">
             <img
-              src="/icon.png"
+              src={iconImage}
               alt="Sonline.ai"
               className=""
               style={{ height: '32px', paddingLeft: '6px' }}

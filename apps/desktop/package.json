@@ -98,7 +98,7 @@
   },
   "build": {
     "npmRebuild": false,
-    "compression": "normal",
+    "compression": "store",
     "appId": "llc.sonline.desktop",
     "productName": "Sonline LLC",
     "artifactName": "Sonline-LLC-${version}-${os}-${arch}.${ext}",
@@ -250,7 +250,8 @@
       "runAfterFinish": true,
       "installerIcon": "resources/icon.ico",
       "uninstallerIcon": "resources/icon.ico",
-      "deleteAppDataOnUninstall": false
+      "deleteAppDataOnUninstall": false,
+      "warningsAsErrors": false
     },
     "linux": {
       "target": [

@@ -114,7 +114,7 @@ vi.stubGlobal('window', {
     onTaskUpdate: mockOnTaskUpdate,
     onTodoUpdate: vi.fn(),
     onTaskSummary: vi.fn(),
-  },
+  } as unknown,
 });
 
 describe('taskStore Integration', () => {
