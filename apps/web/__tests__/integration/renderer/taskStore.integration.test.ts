@@ -114,7 +114,8 @@ vi.stubGlobal('window', {
     onTaskUpdate: mockOnTaskUpdate,
     onTodoUpdate: vi.fn(),
     onTaskSummary: vi.fn(),
-  } as unknown,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  } as any,
 });
 
 describe('taskStore Integration', () => {

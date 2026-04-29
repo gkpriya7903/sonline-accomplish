@@ -263,7 +263,7 @@ describe('Execution Page Integration', () => {
     ]);
     mockGetConnectors.mockResolvedValue([]);
     mockResyncSkills.mockResolvedValue(undefined);
-    (window as Window & { accomplish: typeof mockAccomplish }).accomplish = mockAccomplish;
+    (window as unknown as Window & { accomplish: typeof mockAccomplish }).accomplish = mockAccomplish;
     // Reset store state
     mockStoreState = {
       currentTask: null,
